@@ -2,26 +2,34 @@ const {contextBridge, ipcRenderer} = require('electron');
 
 contextBridge.exposeInMainWorld('AIAssistantPreload', {
   getProjectCode: () => ipcRenderer.invoke('get-project-code'),
-  applyProject: (projectJSON) => ipcRenderer.invoke('apply-project', projectJSON),
-  applySprite: (spriteJSON, targetId) => ipcRenderer.invoke('apply-sprite', spriteJSON, targetId),
+  applyProject: (projectJSON, sessionId) => ipcRenderer.invoke('apply-project', projectJSON, sessionId),
+  applySprite: (spriteJSON, targetId, sessionId) => ipcRenderer.invoke('apply-sprite', spriteJSON, targetId, sessionId),
   getSpriteLibrary: () => ipcRenderer.invoke('get-sprite-library'),
   // 统一的 AI 模型配置存储（与 SOLO、扩展编辑器、桌面设置共用）
   getModelConfigs: () => ipcRenderer.invoke('ai-get-model-configs'),
   saveModelConfigs: (payload) => ipcRenderer.invoke('ai-save-model-configs', payload),
-  openDesktopSettings: () => ipcRenderer.invoke('open-desktop-settings'),
+  // tw-ai-proxy 转发协议的能力令牌（主进程按窗口来源签发，带过期时间）
+  getAiProxyToken: (targets) => ipcRenderer.invoke('ai-get-proxy-token', {targets}),
+  // section: 打开后直达的设置分区（如 'ai' = 桌面设置的 AI 模型页）
+  openDesktopSettings: (section) => ipcRenderer.invoke('open-desktop-settings', section),
   // AI 工作流设置（Plan / Spec / Goal）：读取/保存/选目录/文档落盘
   getWorkflowSettings: () => ipcRenderer.invoke('ai-get-workflow-settings'),
   saveWorkflowSettings: (payload) => ipcRenderer.invoke('ai-save-workflow-settings', payload),
   pickWorkflowDocsDir: () => ipcRenderer.invoke('ai-pick-workflow-docs-dir'),
   saveWorkflowDoc: (payload) => ipcRenderer.invoke('ai-save-workflow-doc', payload),
   openWorkflowDocsDir: () => ipcRenderer.invoke('ai-open-workflow-docs-dir'),
-  callTool: (toolName, params) => ipcRenderer.invoke('ai-tool-call', toolName, params),
+  // 导出对话 JSONL：渲染层把选中的对话整理成 JSONL 文本，主进程弹保存框落盘
+  exportConversationJsonl: (payload) => ipcRenderer.invoke('ai-export-conversation-jsonl', payload),
+  // meta 目前只带 {sessionId}：编辑器据此把改动记进对应对话的 AI 改动日志
+  callTool: (toolName, params, meta) => ipcRenderer.invoke('ai-tool-call', toolName, params, meta),
   webSearch: (query) => ipcRenderer.invoke('web-search', query),
   getTheme: () => ipcRenderer.invoke('ai-get-theme'),
   getLocale: () => ipcRenderer.invoke('ai-get-locale'),
   closeWindow: () => ipcRenderer.invoke('ai-close-window'),
   // 手机编程：获取局域网链接/二维码信息
   getPhoneLink: () => ipcRenderer.invoke('ai-get-phone-link'),
+  // 手机编程：设置最大扫码连接数（0 = 不限）
+  setPhoneMaxClients: (max) => ipcRenderer.invoke('ai-set-phone-max-clients', max),
   // 手机编程：把聊天状态变化广播给已连接的手机
   phoneSyncBroadcast: (payload) => ipcRenderer.send('ai-phone-broadcast', payload),
   onPhoneClientsChanged: (callback) => {

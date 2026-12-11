@@ -1,5 +1,6 @@
 const {app, shell, ipcMain} = require('electron');
 const fs = require('fs');
+const fsPromises = require('fs/promises');
 const path = require('path');
 const AbstractWindow = require('./abstract');
 const {translate, getStrings, getLocale, updateLocale} = require('../l10n');
@@ -56,6 +57,7 @@ class DesktopSettingsWindow extends AbstractWindow {
           exitFullscreenOnEscape: settings.exitFullscreenOnEscape,
           richPresenceAvailable: RichPresence.isAvailable(),
           richPresence: settings.richPresence,
+          crashDumps: settings.crashDumps,
           codeAreaBackgroundImage: settings.codeAreaBackgroundImage,
           stageAreaBackgroundImage: settings.stageAreaBackgroundImage,
           homeLogo: settings.homeLogo,
@@ -160,10 +162,16 @@ class DesktopSettingsWindow extends AbstractWindow {
       if (typeof compact !== 'boolean') {
         return;
       }
+      // 先取旧状态下的有效高度：compact 开启后读取会被强制为窄档，
+      // 需要旧值判断是否要补发 toolbar-height-changed 广播。
+      const previousToolbarHeight = settings.toolbarHeight;
       settings.compactWindowStyle = compact;
+      // 关闭时设置页仍停留在窄档选择上（紧凑样式期间高度被锁定），
+      // 把该值落盘，避免设置页显示与实际应用高度不一致。
+      if (!compact) settings.toolbarHeight = 'narrow';
       await settings.save();
       const EditorWindow = require('./editor');
-      if (compact && settings.toolbarHeight !== 'narrow') {
+      if (compact && previousToolbarHeight !== 'narrow') {
         settings.toolbarHeight = 'narrow';
         await settings.save();
         for (const editorWindow of AbstractWindow.getWindowsByClass(EditorWindow)) {
@@ -276,8 +284,22 @@ class DesktopSettingsWindow extends AbstractWindow {
       await settings.save();
     });
 
+    this.ipc.handle('set-crash-dumps', async (event, crashDumps) => {
+      settings.crashDumps = crashDumps;
+      await settings.save();
+    });
+
     this.ipc.handle('open-user-data', async () => {
       shell.showItemInFolder(app.getPath('userData'));
+    });
+
+    this.ipc.handle('open-crash-dumps', async () => {
+      const crashDumps = app.getPath('crashDumps');
+      // folder may not exist yet if setting was just turned on but app not restarted yet
+      await fsPromises.mkdir(crashDumps, {
+        recursive: true
+      });
+      shell.showItemInFolder(crashDumps);
     });
 
     this.ipc.handle('set-code-area-background-image', async (event, imageData) => {
@@ -388,6 +410,18 @@ class DesktopSettingsWindow extends AbstractWindow {
       }
     });
 
+    // 分区跳转：其他窗口（如 AI 助手 / SOLO 的“在应用设置中管理模型”）会
+    // 以 show(section) 打开本窗口的指定分区。窗口首次加载完成前推送无人
+    // 接收，故先记录 pendingSection，待 did-finish-load 后统一推送。
+    this.ready = false;
+    this.window.webContents.on('did-start-loading', () => {
+      this.ready = false;
+    });
+    this.window.webContents.on('did-finish-load', () => {
+      this.ready = true;
+      DesktopSettingsWindow.flushPendingSection();
+    });
+
     this.loadURL('tw-desktop-settings://./desktop-settings.html');
   }
 
@@ -406,9 +440,35 @@ class DesktopSettingsWindow extends AbstractWindow {
     return true;
   }
 
-  static show () {
+  // 待跳转的设置分区（如 'ai' = AI 模型页）：show(section) 记录，
+  // 窗口就绪（did-finish-load）后经 ds-navigate-to 推送给渲染层
+  static pendingSection = null;
+
+  static show (section) {
     const window = AbstractWindow.singleton(DesktopSettingsWindow);
+    if (typeof section === 'string' && section) {
+      DesktopSettingsWindow.pendingSection = section;
+      // 窗口已就绪立即推送；否则由 did-finish-load 兜底推送
+      if (window.ready) {
+        DesktopSettingsWindow.flushPendingSection();
+      }
+    }
     window.show();
+  }
+
+  /**
+   * 把待跳转的分区推送给渲染层并清除记录。
+   * 渲染层收到 ds-navigate-to 后切换到对应分区（见 desktop-settings.html）。
+   */
+  static flushPendingSection () {
+    if (!DesktopSettingsWindow.pendingSection) return;
+    const section = DesktopSettingsWindow.pendingSection;
+    DesktopSettingsWindow.pendingSection = null;
+    for (const w of AbstractWindow.getWindowsByClass(DesktopSettingsWindow)) {
+      if (!w.window.isDestroyed() && w.ready) {
+        w.window.webContents.send('ds-navigate-to', { section });
+      }
+    }
   }
 
   /**

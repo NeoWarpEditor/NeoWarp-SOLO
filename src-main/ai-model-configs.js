@@ -1,4 +1,5 @@
 const settings = require('./settings');
+const {getAllowedCallerOrigin, issueToken} = require('./ai-proxy');
 
 /**
  * 统一的 AI 模型配置存储（tw_config.json）。
@@ -7,33 +8,47 @@ const settings = require('./settings');
  * 激活项；任何一侧保存后广播给其余窗口实时同步。配置对象形状与 AI 助手
  * 原有的 savedConfigs 条目一致：
  * {id, name, provider, model, apiKey, apiFormat, customEndpoint,
- *  customModelId, customContextLimit, thinkingLevel}
+ *  customModelId, customContextLimit, contextLimit, maxOutput, thinkingLevel}
  *
  * 旧版把扩展编辑器的单条配置存在 settings.aiProviders，首次读取时迁移。
  */
 
 const CONFIG_FIELDS = [
   'id', 'name', 'provider', 'model', 'apiKey', 'apiFormat',
-  'customEndpoint', 'customModelId', 'customContextLimit', 'thinkingLevel'
+  'customEndpoint', 'customModelId', 'customContextLimit', 'thinkingLevel',
+  // 自定义模型在桌面设置里手工声明的能力（覆盖内置目录判断）
+  'supportsReasoning', 'supportsVision', 'supportsVideo', 'supportsPdf', 'reasoningLevels',
+  // 每个模型独立的上下文上限与最大输出 Token
+  'contextLimit', 'maxOutput'
 ];
 
 /**
  * 规范化自定义端点：兼容用户填 base URL（如 https://api.siliconflow.cn/v1）
- * 或完整端点两种习惯。
- * - 补协议（https://）
- * - 末尾去斜杠
- * - 不以 /chat/completions 结尾时自动补上（只补 /chat/completions，绝不补 /v1；
- *   不同厂商路径前缀不同，自动补 /v1 会弄坏 DeepSeek/Groq 这类端点）
- * Anthropic（…/v1/messages）与 Ollama（…/api/chat）样式的完整端点已带明确的
- * 请求路径，原样返回，避免在其后追加聊天路径。
+ * 或完整端点两种习惯。补全的路径由 API 格式决定，三种格式各有一套：
+ * - openai / custom：…/chat/completions（只补这一段，绝不补 /v1；不同厂商
+ *   路径前缀不同，自动补 /v1 会弄坏 DeepSeek/Groq 这类端点）
+ * - anthropic：…/v1/messages
+ * - ollama：…/api/chat
+ * 已经带对应聊天路径的完整端点原样返回。
  * @param {string} url
+ * @param {'openai'|'anthropic'|'ollama'|'custom'} [apiFormat]
  * @returns {string}
  */
-function normalizeCustomEndpoint (url) {
+function normalizeCustomEndpoint (url, apiFormat) {
   let u = String(url || '').trim();
   if (!u) return u;
   if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
   u = u.replace(/\/+$/, '');
+  if (apiFormat === 'anthropic') {
+    if (/\/v1\/messages$/i.test(u)) return u;
+    if (/\/v1$/i.test(u)) return u + '/messages';
+    return u + '/v1/messages';
+  }
+  if (apiFormat === 'ollama') {
+    if (/\/api\/chat$/i.test(u)) return u;
+    if (!/\/api$/i.test(u)) u += '/api';
+    return u + '/chat';
+  }
   if (/\/(v1\/messages|api\/chat)$/i.test(u)) return u;
   if (!/\/chat\/completions$/i.test(u)) u += '/chat/completions';
   return u;
@@ -62,65 +77,18 @@ const FREE_MODELS = [
 ];
 
 const isFreeConfigId = (id) => typeof id === 'string' && id.indexOf('free_') === 0;
-const isFreeActivityOver = () => Date.now() >= FREE_MODEL_END_AT;
+const isLegacyFreeConfig = (cfg) => !!cfg && (cfg.isFree === true || isFreeConfigId(cfg.id));
 
 /**
- * 生成免费模型配置列表（不持久化）。
- * 活动结束后仍返回列表：各界面要继续展示并灰显“免费使用活动已结束”，
- * 此时带 freeExpired 标记；是否可选中由各界面按本地时间与 freeExpired 判定。
- * @returns {Array<object>}
- */
-function freeModelConfigs () {
-  // 总开关关闭时不注入：各界面拿到的列表里没有免费模型，
-  // 分组标题、卡片、下拉项都因空数组保护而不再渲染
-  if (!FREE_MODELS_ENABLED) return [];
-  const expired = isFreeActivityOver();
-  return FREE_MODELS.map((m) => ({
-    id: m.id,
-    name: m.name,
-    provider: 'free',
-    model: m.model,
-    apiKey: FREE_MODEL_API_KEY,
-    apiFormat: 'openai',
-    customEndpoint: '',
-    customModelId: '',
-    customContextLimit: FREE_MODEL_CONTEXT_LIMIT,
-    thinkingLevel: 'medium',
-    isFree: true,
-    freeExpired: expired
-  }));
-}
-
-/**
- * 计算激活配置 id：优先沿用调用方传入值；指向免费模型且活动已结束时，
- * 回落到第一条普通配置（避免活动结束后仍默认使用免费中转）。
+ * 计算激活配置 id：沿用调用方传入值，失效时回落到第一条配置。
  * @param {string|null} activeId
- * @param {Array<object>} own 普通配置
- * @param {Array<object>} combined 免费配置在前的完整列表
+ * @param {Array<object>} configs
  * @returns {string|null}
  */
-function resolveActiveConfigId (activeId, own, combined) {
-  let id = typeof activeId === 'string' ? activeId : null;
-  if (id && isFreeConfigId(id) && isFreeActivityOver()) id = null;
-  if (id && combined.some((cfg) => cfg.id === id)) return id;
-  if (own.length) return own[0].id;
-  return combined.length ? combined[0].id : null;
-}
-
-/**
- * 免费模型列表 + 过期时间点，供界面展示“活动截止”等文案。
- * @returns {{models: Array<object>, endAt: number, expired: boolean}}
- */
-function getFreeModelActivity () {
-  if (!FREE_MODELS_ENABLED) {
-    return {models: [], endAt: FREE_MODEL_END_AT, endpoint: FREE_MODEL_ENDPOINT, expired: true};
-  }
-  return {
-    models: FREE_MODELS.map(({id, model, name}) => ({id, model, name})),
-    endAt: FREE_MODEL_END_AT,
-    endpoint: FREE_MODEL_ENDPOINT,
-    expired: isFreeActivityOver()
-  };
+function resolveActiveConfigId (activeId, configs) {
+  const id = typeof activeId === 'string' ? activeId : null;
+  if (id && configs.some((cfg) => cfg.id === id)) return id;
+  return configs.length ? configs[0].id : null;
 }
 
 function normalizeConfig (raw, index) {
@@ -142,12 +110,36 @@ function normalizeConfig (raw, index) {
     cfg.apiFormat = 'openai';
   }
   if (typeof cfg.customEndpoint !== 'string') cfg.customEndpoint = '';
-  // 保存入口单点收口：base URL 与完整端点两种填法都规范化成完整端点落盘
-  cfg.customEndpoint = normalizeCustomEndpoint(cfg.customEndpoint);
+  // 保存入口单点收口：base URL 与完整端点两种填法都规范化成完整端点落盘；
+  // 补什么路径取决于 API 格式（/chat/completions、/v1/messages、/api/chat）
+  cfg.customEndpoint = normalizeCustomEndpoint(cfg.customEndpoint, cfg.apiFormat);
   if (typeof cfg.customModelId !== 'string') cfg.customModelId = '';
   const ctx = Number(cfg.customContextLimit);
   cfg.customContextLimit = Number.isFinite(ctx) && ctx >= 1000 ? Math.floor(ctx) : 1000000;
+  // 每个模型的上下文上限与最大输出（未声明时删除，由使用侧回落到默认值）
+  const modelCtx = Number(cfg.contextLimit);
+  if (Number.isFinite(modelCtx) && modelCtx >= 1000) cfg.contextLimit = Math.floor(modelCtx);
+  else delete cfg.contextLimit;
+  const maxOut = Number(cfg.maxOutput);
+  if (Number.isFinite(maxOut) && maxOut > 0) cfg.maxOutput = Math.floor(maxOut);
+  else delete cfg.maxOutput;
   if (typeof cfg.thinkingLevel !== 'string' || !cfg.thinkingLevel) cfg.thinkingLevel = 'medium';
+  // 能力开关只接受布尔值（未声明时保持 undefined，让内置目录的判断生效）
+  for (const key of ['supportsReasoning', 'supportsVision', 'supportsVideo', 'supportsPdf']) {
+    if (typeof cfg[key] !== 'boolean') delete cfg[key];
+  }
+  // 推理等级（从低到高）：去空白、去重，最多 8 档；空数组视为未声明
+  if (cfg.reasoningLevels !== undefined) {
+    const levels = Array.isArray(cfg.reasoningLevels) ? cfg.reasoningLevels : [];
+    const cleaned = [];
+    for (const item of levels) {
+      const name = String(item == null ? '' : item).trim().slice(0, 32);
+      if (name && !cleaned.includes(name)) cleaned.push(name);
+      if (cleaned.length >= 8) break;
+    }
+    if (cleaned.length) cfg.reasoningLevels = cleaned;
+    else delete cfg.reasoningLevels;
+  }
   return cfg;
 }
 
@@ -172,23 +164,33 @@ function migrateLegacyAiProviders () {
     customContextLimit: 1000000,
     thinkingLevel: 'medium'
   }, 0);
+  // 迁移后清掉旧字段：否则用户删除全部配置后，下次读取又会把旧配置迁回来
+  settings.aiProviders = {};
   settings.aiModelConfigs = [cfg];
   settings.activeAiModelConfigId = cfg.id;
+  settings.aiModelConfigsInitialized = true;
   settings.save().catch(() => {});
   return cfg;
 }
 
 /**
- * 读取配置列表与激活项；免费模型动态注入在最前，激活项失效时回落。
- * @returns {{configs: Array<object>, activeId: string|null}}
+ * 读取配置列表与激活项；激活项失效时回落到第一条。
+ * @returns {{configs: Array<object>, activeId: string|null, initialized: boolean}}
  */
 function getModelConfigs () {
   // load 路径同样跑一遍规范化（旧数据兼容）：存量用户保存过的 base URL
   // 不改配置也能在测试连接/对话里自动取到补全后的端点，
   // 下次任意一侧保存时会随 normalizeConfig 落盘。
-  let configs = (Array.isArray(settings.aiModelConfigs) ? settings.aiModelConfigs : [])
+  const stored = Array.isArray(settings.aiModelConfigs) ? settings.aiModelConfigs : [];
+  let configs = stored
     .map(normalizeConfig)
-    .filter(Boolean);
+    .filter(Boolean)
+    .filter((cfg) => !isLegacyFreeConfig(cfg));
+  // 存量数据里若还留有下线的免费配置（含旧内置密钥），顺手从磁盘清掉
+  if (configs.length !== stored.length) {
+    settings.aiModelConfigs = configs;
+    settings.save().catch(() => {});
+  }
   let activeId = settings.activeAiModelConfigId;
   if (!configs.length) {
     const migrated = migrateLegacyAiProviders();
@@ -197,19 +199,19 @@ function getModelConfigs () {
       activeId = migrated.id;
     }
   }
-  const free = freeModelConfigs();
-  const combined = free.concat(configs);
-  return {configs: combined, activeId: resolveActiveConfigId(activeId, configs, combined)};
+  return {
+    configs,
+    activeId: resolveActiveConfigId(activeId, configs),
+    initialized: settings.aiModelConfigsInitialized
+  };
 }
 
 /**
  * 保存配置列表与激活项，并广播给所有 AI 相关窗口。
- * 渲染端回传的列表会包含动态注入的免费配置：剥离后再持久化，
- * 保证免费 API Key 不落盘；激活项允许指向免费模型（活动内）。
  * @param {Array<object>} configs
  * @param {string|null} activeId
  * @param {Electron.WebContents|null} sender 发起方的 webContents，广播时跳过
- * @returns {Promise<{configs: Array<object>, activeId: string|null}>}
+ * @returns {Promise<{configs: Array<object>, activeId: string|null, initialized: boolean}>}
  */
 async function saveModelConfigs (configs, activeId, sender) {
   // configs 缺省表示只改激活项：沿用现有列表，避免调用方漏传清空配置
@@ -219,16 +221,18 @@ async function saveModelConfigs (configs, activeId, sender) {
   const normalized = (Array.isArray(list) ? list : [])
     .map(normalizeConfig)
     .filter(Boolean)
-    // 免费模型不入库：主进程读取时重新注入（防 Key 落盘，也便于活动下线）
-    .filter((cfg) => !cfg.isFree && !isFreeConfigId(cfg.id));
-  const free = freeModelConfigs();
-  const combined = free.concat(normalized);
-  const id = resolveActiveConfigId(activeId, normalized, combined);
+    // 已下线的内置免费模型不入库（旧渲染端仍可能带着它们回传）
+    .filter((cfg) => !isLegacyFreeConfig(cfg));
+  const id = resolveActiveConfigId(activeId, normalized);
   settings.aiModelConfigs = normalized;
   settings.activeAiModelConfigId = id;
+  // 统一存储已是真源，清掉旧版字段，避免删光配置后又被迁回来
+  settings.aiProviders = {};
+  // 标记统一存储已写过：空列表代表用户删光了配置，后续读取不再回填旧缓存
+  settings.aiModelConfigsInitialized = true;
   await settings.save();
   broadcastAiModelConfigsChanged(sender || null);
-  return {configs: combined, activeId: id};
+  return {configs: normalized, activeId: id, initialized: true};
 }
 
 /**
@@ -242,12 +246,14 @@ function broadcastAiModelConfigsChanged (sender) {
   const SoloWindow = require('./windows/solo');
   const ExtensionEditorWindow = require('./windows/extension-editor');
   const DesktopSettingsWindow = require('./windows/desktop-settings');
+  const ImageEditorWindow = require('./windows/image-editor');
   const payload = getModelConfigs();
   const targets = [
     ...AbstractWindow.getWindowsByClass(AIAssistantWindow),
     ...AbstractWindow.getWindowsByClass(SoloWindow),
     ...AbstractWindow.getWindowsByClass(ExtensionEditorWindow),
-    ...AbstractWindow.getWindowsByClass(DesktopSettingsWindow)
+    ...AbstractWindow.getWindowsByClass(DesktopSettingsWindow),
+    ...AbstractWindow.getWindowsByClass(ImageEditorWindow)
   ];
   for (const win of targets) {
     if (win.window && !win.window.isDestroyed() && win.window.webContents !== sender) {
@@ -277,17 +283,31 @@ function registerAiModelConfigIpc (ipc) {
     event.sender.send('ai-model-configs-changed', result);
     return result;
   });
-  ipc.handle('open-desktop-settings', () => {
+  ipc.handle('open-desktop-settings', (event, section) => {
     const DesktopSettingsWindow = require('./windows/desktop-settings');
-    DesktopSettingsWindow.show();
+    DesktopSettingsWindow.show(section);
     return {success: true};
+  });
+  // AI 转发协议（tw-ai-proxy）的能力令牌：转发协议是带 SSE 流的裸 HTTP
+  // 通道，必须确认调用方身份。主进程按发起窗口的真实 URL 判定，只有 AI
+  // 助手 / SOLO / 扩展编辑器 / 桌面设置 / 图片编辑器这几个页面能拿到令牌；
+  // 令牌同时绑定页面来源并约束可访问的目标（见 ai-proxy.js）。
+  ipc.handle('ai-get-proxy-token', (event, payload) => {
+    const frameUrl = (event.senderFrame && event.senderFrame.url) ||
+      (event.sender && typeof event.sender.getURL === 'function' ? event.sender.getURL() : '');
+    const origin = getAllowedCallerOrigin(frameUrl);
+    if (!origin) {
+      throw new Error('AI proxy is not allowed on this page');
+    }
+    const targets = payload && Array.isArray(payload.targets) ? payload.targets : [];
+    return issueToken(origin, targets);
   });
 }
 
 module.exports = {
   getModelConfigs,
   saveModelConfigs,
-  getFreeModelActivity,
+  normalizeCustomEndpoint,
   broadcastAiModelConfigsChanged,
   registerAiModelConfigIpc
 };

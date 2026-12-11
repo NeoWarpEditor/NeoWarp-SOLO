@@ -17,7 +17,9 @@ contextBridge.exposeInMainWorld('DesktopSettingsPreload', {
   setSpellchecker: (spellchecker) => ipcRenderer.invoke('set-spellchecker', spellchecker),
   setExitFullscreenOnEscape: (exitFullscreenOnEscape) => ipcRenderer.invoke('set-exit-fullscreen-on-escape', exitFullscreenOnEscape),
   setRichPresence: (richPresence) => ipcRenderer.invoke('set-rich-presence', richPresence),
+  setCrashDumps: (crashDumps) => ipcRenderer.invoke('set-crash-dumps', crashDumps),
   openUserData: () => ipcRenderer.invoke('open-user-data'),
+  openCrashDumps: () => ipcRenderer.invoke('open-crash-dumps'),
   setCodeAreaBackgroundImage: (imageData) => ipcRenderer.invoke('set-code-area-background-image', imageData),
   setStageAreaBackgroundImage: (imageData) => ipcRenderer.invoke('set-stage-area-background-image', imageData),
   setTopBarDeviceStats: (topBarDeviceStats) => ipcRenderer.invoke('set-top-bar-device-stats', topBarDeviceStats),
@@ -33,8 +35,14 @@ contextBridge.exposeInMainWorld('DesktopSettingsPreload', {
   // 统一的 AI 模型配置存储（与 AI 助手 / SOLO / 扩展编辑器共用）
   getAiModelConfigs: () => ipcRenderer.invoke('ai-get-model-configs'),
   saveAiModelConfigs: (payload) => ipcRenderer.invoke('ai-save-model-configs', payload),
+  // tw-ai-proxy 转发协议的能力令牌（主进程按窗口来源签发，带过期时间）
+  getAiProxyToken: (targets) => ipcRenderer.invoke('ai-get-proxy-token', {targets}),
   onAiModelConfigsChanged: (callback) => {
     ipcRenderer.on('ai-model-configs-changed', (event, data) => callback(data));
+  },
+  // 主进程请求跳转到指定设置分区（如 AI 助手 / SOLO 的“在应用设置中管理模型”直达 AI 模型页）
+  onNavigateTo: (callback) => {
+    ipcRenderer.on('ds-navigate-to', (event, data) => callback(data));
   },
   getTheme: () => ipcRenderer.invoke('ds-get-theme'),
   onThemeChanged: (callback) => {

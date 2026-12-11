@@ -20,6 +20,7 @@ import {
   setUsername,
   setProjectError
 } from 'scratch-gui/src/reducers/tw';
+import {setProjectUnchanged} from 'scratch-gui/src/reducers/project-changed';
 import {
   setViewOnly,
   setFullScreen
@@ -37,6 +38,16 @@ import sb3 from 'scratch-vm/src/serialization/sb3';
 import StageLayering from 'scratch-vm/src/engine/stage-layering';
 import Runtime from 'scratch-vm/src/engine/runtime';
 import AddonHooks from 'scratch-gui/src/addons/hooks';
+import {
+  captureProjectState,
+  recordAIChange,
+  getAIChangeStatus,
+  dropAIChanges,
+  undoAIChanges
+} from './ai-undo-journal.js';
+// 协作权限的语义判定与主进程共用：服务端会在广播前检查，这里在真正写入
+// 本机 VM 之前再核对一次本地工程状态。
+import {evaluateProjectUpdate} from '../../../src-main/collaboration-project-policy';
 
 let mountedOnce = false;
 let isStageDetached = false;
@@ -46,6 +57,16 @@ let aiListenersRegistered = false;
 // SOLO：后台编辑器把舞台画面流转发给 SOLO 窗口的开关（独立于 detach 舞台）
 let soloStreamActive = false;
 let soloStreamTimer = null;
+
+/**
+ * 初始工程加载完成信号（成功/失败/取消都算结束）：主进程在收到信号前
+ * 不派发读工程请求、AI 工具与导出保存，避免读到/改到加载中的空 VM。
+ */
+const notifyProjectLoadComplete = () => {
+  if (typeof EditorPreload.sendProjectLoadComplete === 'function') {
+    EditorPreload.sendProjectLoadComplete();
+  }
+};
 
 /**
  * @param {string} filename
@@ -301,6 +322,10 @@ const handleClickMobilePreview = () => {
   EditorPreload.openMobilePreview();
 };
 
+const handleClickHandoff = () => {
+  EditorPreload.openHandoff();
+};
+
 const handleClickSourceCode = () => {
   window.open('https://github.com/Shiyuan-318/Neowarp');
 };
@@ -527,13 +552,50 @@ const stopSoloStream = () => {
    runtime 出现原始 target：deserializeProject 一开始就清空 targets，
    全部装完才发 PROJECT_LOADED，所以"有 isOriginal 的 target"⇔ 已加载完。 */
 const AI_TOOLS_NOT_REQUIRING_PROJECT = [
-  // 这些工具不读工程数据（宿主信息 / AI 侧快照登记 / 联网搜索），不用等加载
+  // 这些工具不读工程数据（宿主信息 / 撤销日志登记 / 联网搜索），不用等加载
   'getSystemTime',
   'getSystemInfo',
   'searchExtensions',
   'getSpriteLibrary',
-  'hasProjectSnapshot',
-  'dropProjectSnapshot'
+  'getAIChangeStatus',
+  'dropAIChanges'
+];
+
+/* 会改动工程状态的 AI 工具。只有这些工具才需要在执行前后各抓一次工程状态，
+   让 ai-undo-journal 记账；读类工具（get_ 与 list_ 系列）抓了也是白抓，纯属浪费。
+   注意不含 clickGreenFlag 这类「跑工程」的动作：脚本运行带来的变化是临时的，
+   记账只会让撤销时满屏「你后来改过」的假冲突。 */
+const AI_UNDO_TRACKED_TOOLS = [
+  'setSpriteProperty',
+  'setVariable',
+  'createVariable',
+  'deleteVariable',
+  'renameVariable',
+  'createList',
+  'addToList',
+  'insertToList',
+  'setListItem',
+  'deleteFromList',
+  'clearList',
+  'deleteSprite',
+  'renameSprite',
+  'addSprite',
+  'addSpriteFromLibrary',
+  'addSpriteFromUrl',
+  'addCostumeFromLibrary',
+  'addCostumeFromUrl',
+  'searchAndAddCostume',
+  'addBackdrop',
+  'addScript',
+  'executeOperations',
+  'changeCostume',
+  'changeBackdrop',
+  'developExtension',
+  'installExtension',
+  'deleteExtension',
+  'renameProject',
+  'setStageSize',
+  'duplicateSprite'
 ];
 
 /**
@@ -2816,13 +2878,25 @@ function resolveListIndex(raw, length, opts) {
   return { index: parsed - 1, error: null };
 }
 
-/* ── AI 更改快照 ──
-   撤销功能的存储层。快照是完整的 sb3 压缩包（含资产），只存活在编辑器渲染进程的
-   内存里：不落盘是因为它只服务于"这次对话内的撤销"，用户重开编辑器后本就该失效；
-   不经 IPC 传给 AI 窗口是因为体积可达几十 MB。 */
-const aiSnapshots = new Map();
-const aiSnapshotOrder = [];
-const AI_SNAPSHOT_LIMIT = 4;
+/* ── AI 改动日志 ──
+   撤销功能的存储层见 ai-undo-journal.js：不再保存整包工程备份，而是把 AI 每次
+   改动按「积木脚本 / 变量 / 角色属性」等单元记账，撤销时只回退 AI 改过、且用户
+   没有再次修改的部分。日志同样只活在编辑器渲染进程内存里，随对话失效。 */
+
+/**
+ * 抓一份工程状态用于记账；工程还没加载好或序列化失败时返回 null（不记账，
+ * 撤销按钮自然不会出现，好过摆一个点了报错的按钮）。
+ * @param {object} vm VirtualMachine
+ * @returns {?{raw: string, state: object}}
+ */
+const captureUndoState = vm => {
+  try {
+    return captureProjectState(vm);
+  } catch (e) {
+    console.warn('AI undo: failed to capture project state', e);
+    return null;
+  }
+};
 
 // NeoWarp: 「源代码Beta」标签页面板 —— 内嵌在编辑器第 4 个 TabPanel 中，
 // 与造型/声音同级的完整区域：左侧行号、可编辑 DSL 文本、应用到积木。
@@ -2948,6 +3022,7 @@ const DesktopHOC = function (WrappedComponent) {
         showSourceCodeButton: true
       };
       this.handleUpdateProjectTitle = this.handleUpdateProjectTitle.bind(this);
+      this.handleRuntimeDisposed = this.handleRuntimeDisposed.bind(this);
       this.handleClickEncryptedSave = this.handleClickEncryptedSave.bind(this);
       this.handleSaveAsViewsb3 = this.handleSaveAsViewsb3.bind(this);
 
@@ -3001,6 +3076,39 @@ const DesktopHOC = function (WrappedComponent) {
           name: this.state.title,
           data: buffer
         })));
+
+      // 接续（多设备协同）：主进程在开二维码会话前先问工程状态，必要时让这里保存
+      if (typeof EditorPreload.onHandoffQuerySaveState === 'function') {
+        EditorPreload.onHandoffQuerySaveState((data) => {
+          EditorPreload.sendHandoffSaveState({
+            requestId: data && data.requestId,
+            changed: !!this.props.projectChanged,
+            hasFile: !!this.props.fileHandle,
+            readOnly: !!this.props.isViewOnly,
+            name: this.state.title || ''
+          });
+        });
+      }
+      if (typeof EditorPreload.onHandoffSaveProject === 'function') {
+        EditorPreload.onHandoffSaveProject(async (data) => {
+          let result;
+          try {
+            result = await this.saveProjectForHandoff();
+          } catch (error) {
+            result = {success: false, error: String((error && error.message) || error)};
+          }
+          EditorPreload.sendHandoffSaveProjectResult({
+            requestId: data && data.requestId,
+            ...result
+          });
+        });
+      }
+
+      // TurboWarp 1.17.1: 运行时被销毁（切换/关闭工程）时丢弃该工程已获得的
+      // 剪贴板读取与通知授权，避免上一个工程的授权泄漏给下一个工程。
+      if (this.props.vm.runtime && typeof this.props.vm.runtime.on === 'function') {
+        this.props.vm.runtime.on('RUNTIME_DISPOSED', this.handleRuntimeDisposed);
+      }
 
       EditorPreload.onStageDetached(() => {
         isStageDetached = true;
@@ -3395,11 +3503,18 @@ const DesktopHOC = function (WrappedComponent) {
       });
 
       EditorPreload.onApplyProject(async (data) => {
+        const vm = this.props.vm;
+        // 手点 Apply 也是把 AI 的产物落进工程，同样要记进改动日志才撤得掉
+        const undoBefore = captureUndoState(vm);
         try {
           const projectData = typeof data.projectJSON === 'string' ? data.projectJSON : JSON.stringify(data.projectJSON);
-          await this.props.vm.loadProject(projectData);
+          await vm.loadProject(projectData);
         } catch (e) {
           console.error('Failed to apply project:', e);
+        }
+        if (undoBefore) {
+          const undoAfter = captureUndoState(vm);
+          if (undoAfter) recordAIChange(data.sessionId || 'default', 'apply_project', undoBefore, undoAfter);
         }
       });
 
@@ -3554,19 +3669,26 @@ const DesktopHOC = function (WrappedComponent) {
       }
 
       EditorPreload.onApplySprite(async (data) => {
+        const vm = this.props.vm;
+        const undoBefore = captureUndoState(vm);
         try {
           if (data.targetId) {
-            this.props.vm.deleteSprite(data.targetId);
+            vm.deleteSprite(data.targetId);
           }
           const spriteData = typeof data.spriteJSON === 'string' ? data.spriteJSON : JSON.stringify(data.spriteJSON);
-          await this.props.vm.addSprite(spriteData);
+          await vm.addSprite(spriteData);
         } catch (e) {
           console.error('Failed to apply sprite:', e);
+        }
+        if (undoBefore) {
+          const undoAfter = captureUndoState(vm);
+          if (undoAfter) recordAIChange(data.sessionId || 'default', 'apply_sprite', undoBefore, undoAfter);
         }
       });
 
       EditorPreload.onAIToolCall(async (data) => {
         const { requestId, toolName, params } = data;
+        const undoSessionId = (data.meta && data.meta.sessionId) || 'default';
         if (params) {
           // Generic snake_case → camelCase mapping for all params
           Object.keys(params).forEach(function(key) {
@@ -3577,17 +3699,20 @@ const DesktopHOC = function (WrappedComponent) {
         }
         const vm = this.props.vm;
         // 工程还没加载完时不执行 VM 类工具：等就绪或给明确报错（见 helper 注释）。
-        // 慢工具（整包快照）主进程给了 180s 预算，等待预算也放宽到 170s。
+        // 撤销要整体重载工程，主进程给了 180s 预算，等待预算也放宽到 170s。
         if (AI_TOOLS_NOT_REQUIRING_PROJECT.indexOf(toolName) === -1) {
-          const waitBudgetMs = (toolName === 'captureProjectSnapshot' || toolName === 'restoreProjectSnapshot')
-            ? 170000
-            : 25000;
+          const waitBudgetMs = (toolName === 'undoAIChanges') ? 170000 : 25000;
           const gateResult = await waitProjectReadyForTools(vm, waitBudgetMs);
           if (gateResult) {
             EditorPreload.sendAIToolResponse({ requestId, result: gateResult });
             return;
           }
         }
+        // 改动类工具在执行前后各抓一次工程状态，交给 ai-undo-journal 记账。
+        // 失败的工具也可能已经改了一半，所以不看 result.success，只看前后是否真有差异。
+        const undoBefore = AI_UNDO_TRACKED_TOOLS.indexOf(toolName) !== -1
+          ? captureUndoState(vm)
+          : null;
         let result = { success: false, error: 'Unknown tool' };
         try {
           switch (toolName) {
@@ -4493,13 +4618,32 @@ const DesktopHOC = function (WrappedComponent) {
 
                 const opResults = [];
 
-                function resolveBlockId(tid) {
+                // 优先用 contextMapping（tid → {sprite, blockId}）；查不到时把
+                // targetId 当成真实 block id 再找一遍 —— get_sprite_scripts 返回的
+                // 就是真实 id，模型经常直接把它当 targetId 传回来，旧实现只会报
+                // "tid not found"，删除/插入/修改全部失败。
+                function resolveBlockId(tid, spriteName) {
                   const entry = contextMapping[tid];
-                  if (!entry) return null;
-                  const target = vm.runtime.targets.find(t => t.getName() === entry.sprite);
-                  if (!target) return null;
-                  const block = target.blocks.getBlock(entry.blockId);
-                  return block ? { blockId: entry.blockId, target: target } : null;
+                  if (entry) {
+                    const mappedTarget = vm.runtime.targets.find(t => t.getName() === entry.sprite);
+                    if (mappedTarget && mappedTarget.blocks.getBlock(entry.blockId)) {
+                      return { blockId: entry.blockId, target: mappedTarget };
+                    }
+                  }
+                  // 指定了 sprite 时先只在该角色里找，找不到不跨角色兜底，
+                  // 避免把别的角色里碰巧相同的 id 删掉
+                  let candidates = [];
+                  if (spriteName) {
+                    const named = vm.runtime.targets.find(t => t.getName() === spriteName);
+                    if (named) candidates.push(named);
+                  }
+                  if (!candidates.length) candidates = vm.runtime.targets;
+                  for (const candidate of candidates) {
+                    if (candidate.blocks.getBlock(tid)) {
+                      return { blockId: tid, target: candidate };
+                    }
+                  }
+                  return null;
                 }
 
                 function getTarget(spriteName) {
@@ -4565,7 +4709,7 @@ const DesktopHOC = function (WrappedComponent) {
                         // Splice blocks into an existing script instead of creating a new stack.
                         const resolved = resolveBlockId(op.targetId);
                         if (!resolved) {
-                          opResults.push({ index: opIdx, type: 'insert_blocks', success: false, error: 'Block tid not found: ' + op.targetId + '. Use a tid from the project context.' });
+                          opResults.push({ index: opIdx, type: 'insert_blocks', success: false, error: 'Block tid not found: ' + op.targetId + '. Pass the tid from the project context or the blockId returned by get_sprite_scripts.' });
                           break;
                         }
                         const target = resolved.target;
@@ -4639,43 +4783,145 @@ const DesktopHOC = function (WrappedComponent) {
                         break;
                       }
                       case 'delete_block': {
-                        const resolved = resolveBlockId(op.targetId);
-                        if (!resolved) { opResults.push({ index: opIdx, type: 'delete_block', success: false, error: 'Block tid not found: ' + op.targetId }); break; }
+                        const resolved = resolveBlockId(op.targetId, op.sprite);
+                        if (!resolved) { opResults.push({ index: opIdx, type: 'delete_block', success: false, error: 'Block tid not found: ' + op.targetId + '. Pass the tid from the project context or the blockId returned by get_sprite_scripts.' }); break; }
                         const target = resolved.target;
                         const blockId = resolved.blockId;
-                        const block = target.blocks.getBlock(blockId);
+                        const blocks = target.blocks;
+                        const block = blocks.getBlock(blockId);
                         if (!block) { opResults.push({ index: opIdx, type: 'delete_block', success: false, error: 'Block not found' }); break; }
                         const mode = op.mode || 'with_children';
+
+                        // 找到「谁引用了这块」：父块的 next、C 块的 SUBSTACK/SUBSTACK2、
+                        // 或普通输入槽。删掉之后必须更新这些引用，否则 VM 里留下悬空
+                        // 指针，工作区重新序列化和工程保存都会断链。
+                        let parentLink = null;
+                        if (block.parent) {
+                          const parentBlock = blocks.getBlock(block.parent);
+                          if (parentBlock) {
+                            if (parentBlock.next === blockId) {
+                              parentLink = { block: parentBlock, via: 'next' };
+                            } else if (parentBlock.inputs) {
+                              for (const inputName of Object.keys(parentBlock.inputs)) {
+                                const inp = parentBlock.inputs[inputName];
+                                if (!inp || typeof inp !== 'object') continue;
+                                if (inp.block === blockId) { parentLink = { block: parentBlock, via: 'input', inputName: inputName }; break; }
+                                if (inp.shadow === blockId) { parentLink = { block: parentBlock, via: 'input', inputName: inputName, isShadow: true }; break; }
+                              }
+                            }
+                          }
+                        }
+                        function detachFromParent(replacementId) {
+                          if (!parentLink) return;
+                          if (parentLink.via === 'next') {
+                            parentLink.block.next = replacementId || null;
+                            return;
+                          }
+                          const inp = parentLink.block.inputs[parentLink.inputName];
+                          if (!inp) return;
+                          if (parentLink.isShadow) {
+                            inp.shadow = replacementId || null;
+                            return;
+                          }
+                          inp.block = replacementId || null;
+                          // 纯值槽里 block 与 shadow 是同一块（如数字槽的 "10"），
+                          // shadow 引用也要一起清，否则留下悬空指针
+                          if (inp.shadow === blockId) inp.shadow = replacementId || null;
+                        }
+
+                        // 输入槽里的值块（reporter/shadow）：只删值块本身，槽恢复成
+                        // 默认 shadow 或空。值块没有 next，vm 的递归删除只会清掉它
+                        // 自己的子输入，不会波及父块的语句链。
+                        const isValueBlock = parentLink && parentLink.via === 'input' &&
+                          parentLink.inputName !== 'SUBSTACK' && parentLink.inputName !== 'SUBSTACK2';
+
                         if (mode === 'with_children') {
-                          const idsToDelete = [];
-                          function collectChain(id) {
-                            if (!id || idsToDelete.indexOf(id) >= 0) return;
-                            idsToDelete.push(id);
-                            const b = target.blocks.getBlock(id);
-                            if (!b) return;
-                            if (b.next) collectChain(b.next);
-                            if (b.inputs && b.inputs.SUBSTACK && b.inputs.SUBSTACK.block) collectChain(b.inputs.SUBSTACK.block);
-                            if (b.inputs && b.inputs.SUBSTACK2 && b.inputs.SUBSTACK2.block) collectChain(b.inputs.SUBSTACK2.block);
-                          }
-                          collectChain(blockId);
-                          idsToDelete.forEach(function(id) { target.blocks.deleteBlock(id); });
+                          // vm 的 deleteBlock 会递归删除 next 链和所有输入子块
+                          //（包括 body 与 shadow），一步到位。
+                          detachFromParent(null);
+                          blocks.deleteBlock(blockId);
+                        } else if (isValueBlock) {
+                          detachFromParent(null);
+                          blocks.deleteBlock(blockId);
                         } else {
+                          // block_only：只删这一块，重连邻居。
+                          // vm 的 deleteBlock 是递归删除，直接调会把后面的整条链
+                          // 误删掉 —— 必须先把块从链上摘干净再删。
                           const parentId = block.parent;
-                          if (block.next) {
-                            const nextBlock = target.blocks.getBlock(block.next);
-                            if (nextBlock) nextBlock.parent = parentId;
+                          // 占位块：C 块由 body 顶替（else 分支接在 body 末尾），
+                          // 普通块由 next 顶替。
+                          let firstId = null;
+                          let lastId = null;
+                          let fromBody = false;
+                          if (block.inputs && block.inputs.SUBSTACK && block.inputs.SUBSTACK.block &&
+                              blocks.getBlock(block.inputs.SUBSTACK.block)) {
+                            firstId = block.inputs.SUBSTACK.block;
+                            fromBody = true;
+                          } else if (block.next && blocks.getBlock(block.next)) {
+                            firstId = block.next;
                           }
-                          target.blocks.deleteBlock(blockId);
+                          if (firstId) {
+                            lastId = firstId;
+                            let guard = 0;
+                            while (guard++ < 10000) {
+                              const last = blocks.getBlock(lastId);
+                              if (!last || !last.next || !blocks.getBlock(last.next)) break;
+                              lastId = last.next;
+                            }
+                            if (fromBody && block.inputs.SUBSTACK2 && block.inputs.SUBSTACK2.block &&
+                                blocks.getBlock(block.inputs.SUBSTACK2.block)) {
+                              // else 分支整条接到主 body 末尾
+                              const elseFirst = block.inputs.SUBSTACK2.block;
+                              const last = blocks.getBlock(lastId);
+                              if (last) last.next = elseFirst;
+                              blocks.getBlock(elseFirst).parent = lastId;
+                              lastId = elseFirst;
+                              guard = 0;
+                              while (guard++ < 10000) {
+                                const last2 = blocks.getBlock(lastId);
+                                if (!last2 || !last2.next || !blocks.getBlock(last2.next)) break;
+                                lastId = last2.next;
+                              }
+                            }
+                          }
+                          detachFromParent(firstId);
+                          if (firstId) {
+                            const first = blocks.getBlock(firstId);
+                            const last = blocks.getBlock(lastId);
+                            first.parent = parentId || null;
+                            // 占位链来自 body 时才需要接原 next；占位块本身就是
+                            // 原 next 时它已带着自己的链，不能自连成环
+                            if (fromBody && block.next && last) {
+                              last.next = block.next;
+                              const successor = blocks.getBlock(block.next);
+                              if (successor) successor.parent = lastId;
+                            }
+                            if (!parentId && block.topLevel) {
+                              // 被删的是 hat/顶层块：下一块提升为新的顶层块，继承画布位置
+                              first.topLevel = true;
+                              first.x = block.x;
+                              first.y = block.y;
+                              if (blocks._scripts.indexOf(firstId) < 0) blocks._scripts.push(firstId);
+                            }
+                          }
+                          // 摘除链引用后再删：此时 deleteBlock 只会清掉自身与
+                          // 残余的输入子块（未接管的 shadow 等）
+                          block.next = null;
+                          if (block.inputs) {
+                            delete block.inputs.SUBSTACK;
+                            delete block.inputs.SUBSTACK2;
+                          }
+                          blocks.deleteBlock(blockId);
                         }
                         vm.runtime.emitProjectChanged();
                         vm.emitWorkspaceUpdate();
                         vm.emitTargetsUpdate();
-                        opResults.push({ index: opIdx, type: 'delete_block', success: true });
+                        opResults.push({ index: opIdx, type: 'delete_block', success: true, mode: mode });
                         break;
                       }
                       case 'modify_input': {
                         const resolved = resolveBlockId(op.targetId);
-                        if (!resolved) { opResults.push({ index: opIdx, type: 'modify_input', success: false, error: 'Block tid not found: ' + op.targetId }); break; }
+                        if (!resolved) { opResults.push({ index: opIdx, type: 'modify_input', success: false, error: 'Block tid not found: ' + op.targetId + '. Pass the tid from the project context or the blockId returned by get_sprite_scripts.' }); break; }
                         const target = resolved.target;
                         const blockId = resolved.blockId;
                         const block = target.blocks.getBlock(blockId);
@@ -5740,88 +5986,33 @@ const DesktopHOC = function (WrappedComponent) {
               } catch (e) { result = { success: false, error: 'Failed to duplicate sprite: ' + e.message }; }
               break;
             }
-            case 'captureProjectSnapshot': {
-              // 撤销 AI 更改：在动手前存一份完整工程快照。
-              // 用 sb3 压缩包而非 project.json，因为恢复走的 loadProject 不带 zip 时
-              // 造型/声音只能靠 storage 缓存命中——AI 新加的素材未必在缓存里，
-              // 那样恢复出来会缺图。压缩包自带资产，恢复必然完整。
-              // ArrayBuffer 留在编辑器这一侧，AI 窗口只拿 id，避免几十 MB 走 IPC。
-              try {
-                const snapId = params.snapshotId ? String(params.snapshotId) : ('snap_' + Date.now());
-                if (aiSnapshots.has(snapId)) {
-                  result = { success: true, data: { snapshotId: snapId, existed: true, bytes: aiSnapshots.get(snapId).bytes } };
-                  break;
-                }
-                const buffer = await vm.saveProjectSb3('arraybuffer');
-                // 只保留最近若干份，免得连续多轮对话把内存吃满
-                while (aiSnapshotOrder.length >= AI_SNAPSHOT_LIMIT) {
-                  const evicted = aiSnapshotOrder.shift();
-                  aiSnapshots.delete(evicted);
-                }
-                aiSnapshots.set(snapId, {
-                  buffer: buffer,
-                  bytes: buffer.byteLength,
-                  createdAt: Date.now(),
-                  spriteCount: vm.runtime.targets.filter(t => !t.isStage && t.isOriginal).length
-                });
-                aiSnapshotOrder.push(snapId);
-                result = { success: true, data: { snapshotId: snapId, existed: false, bytes: buffer.byteLength } };
-              } catch (e) {
-                result = { success: false, error: 'Failed to capture project snapshot: ' + (e.message || String(e)) };
-              }
+            case 'getAIChangeStatus': {
+              // 撤销按钮渲染前先问一句这个会话有哪些 AI 改动可退。
+              // 日志只活在编辑器内存里，而会话是持久化的：编辑器重开过就没有可撤销的东西了。
+              result = { success: true, data: getAIChangeStatus(String(params.sessionId || '')) };
               break;
             }
-            case 'restoreProjectSnapshot': {
-              try {
-                const restoreId = String(params.snapshotId || '');
-                const snap = aiSnapshots.get(restoreId);
-                if (!snap) {
-                  result = { success: false, error: 'Snapshot "' + restoreId + '" is no longer available. It may have been evicted, or the editor was reopened since it was taken.' };
-                  break;
-                }
-                const beforeSprites = vm.runtime.targets.filter(t => !t.isStage && t.isOriginal).length;
-                // 先停掉正在跑的脚本：loadProject 会换掉整个 runtime，
-                // 让线程继续跑到一半再被抽走会留下悬空引用。
-                vm.stopAll();
-                await vm.loadProject(snap.buffer);
-                vm.runtime.emitProjectChanged();
-                vm.emitWorkspaceUpdate();
-                vm.emitTargetsUpdate();
-                result = { success: true, data: {
-                  snapshotId: restoreId,
-                  spriteCountBefore: beforeSprites,
-                  spriteCountAfter: vm.runtime.targets.filter(t => !t.isStage && t.isOriginal).length,
-                  capturedAt: snap.createdAt
-                } };
-              } catch (e) {
-                result = { success: false, error: 'Failed to restore project: ' + (e.message || String(e)) };
-              }
+            case 'undoAIChanges': {
+              // 只回退 AI 做过、且用户之后没有再改的部分；用户自己的修改原样保留
+              result = await undoAIChanges(vm, String(params.sessionId || ''));
               break;
             }
-            case 'hasProjectSnapshot': {
-              // 会话是从 localStorage 恢复的，快照却只活在编辑器内存里；
-              // 渲染撤销按钮前先问一句，免得摆出一个点了必然失败的按钮。
-              const askId = String(params.snapshotId || '');
-              const askSnap = aiSnapshots.get(askId);
-              result = { success: true, data: {
-                snapshotId: askId, exists: !!askSnap,
-                bytes: askSnap ? askSnap.bytes : 0,
-                capturedAt: askSnap ? askSnap.createdAt : null
-              } };
+            case 'dropAIChanges': {
+              // 会话被删掉：它对应的改动日志没有存在意义了
+              const dropped = dropAIChanges(String(params.sessionId || ''));
+              result = { success: true, data: { dropped: !!dropped } };
               break;
             }
-            case 'dropProjectSnapshot': {
-              const dropId = String(params.snapshotId || '');
-              const had = aiSnapshots.delete(dropId);
-              const orderIdx = aiSnapshotOrder.indexOf(dropId);
-              if (orderIdx >= 0) aiSnapshotOrder.splice(orderIdx, 1);
-              result = { success: true, data: { snapshotId: dropId, existed: had } };
-              break;
-            }            default:
+            default:
               result = { success: false, error: 'Unknown tool: ' + toolName };
           }
         } catch (e) {
           result = { success: false, error: e.message };
+        }
+        // 记账：只有真正的改动才会进日志（前后状态一致时 recordAIChange 直接返回）
+        if (undoBefore) {
+          const undoAfter = captureUndoState(vm);
+          if (undoAfter) recordAIChange(undoSessionId, toolName, undoBefore, undoAfter);
         }
         EditorPreload.sendAIToolResponse({ requestId, result });
       });
@@ -6019,6 +6210,9 @@ const DesktopHOC = function (WrappedComponent) {
         if (id === null) {
           this.props.onHasInitialProject(false, this.props.loadingState);
           this.props.onLoadingCompleted();
+          // 没有初始文件：默认新工程由 GUI 异步加载（见 signalProjectLoadWhenReady），
+          // 这里不能立刻发工程就绪信号
+          this.signalProjectLoadWhenReady();
           return;
         }
 
@@ -6038,6 +6232,8 @@ const DesktopHOC = function (WrappedComponent) {
               this.props.onLoadedProject(this.props.loadingState, false);
               this.props.onHasInitialProject(false, this.props.loadingState);
               this.props.onRequestNewProject();
+              // 取消后走默认新工程：与上面 id === null 分支一样等 GUI 加载完成
+              this.signalProjectLoadWhenReady();
               return;
             }
             try {
@@ -6051,6 +6247,9 @@ const DesktopHOC = function (WrappedComponent) {
         }
 
         await this.props.vm.loadProject(projectData);
+        // 初始工程真正载入 VM 后才通知主进程工程就绪：读工程 / 工具派发 /
+        // 导出保存都等这个信号，否则 SOLO 会读到加载中的空工程
+        notifyProjectLoadComplete();
         this.props.onLoadingCompleted();
         this.props.onLoadedProject(this.props.loadingState, true);
 
@@ -6081,14 +6280,33 @@ const DesktopHOC = function (WrappedComponent) {
         this.props.onLoadedProject(this.props.loadingState, false);
         this.props.onHasInitialProject(false, this.props.loadingState);
         this.props.onRequestNewProject();
+        // 加载失败也要放行：VM 此后承载的是默认/空工程，主进程等待方
+        // 不能被卡住 60 秒（后续读取与旧行为一致，读到当前 VM 状态）
+        notifyProjectLoadComplete();
       });
 
       // AI 相关监听（onAIToolCall / onRequestProjectJSON / onRequestSpriteLibrary
       // / onRequestTheme 等）已在上面全部注册：通知主进程可以安全派发工具调用。
-      // Web 端 shim 没有这个方法，按旧行为处理即可。
+      // 注意这只代表"监听器就绪"，工程是否加载完要看 project-load-complete
+      // 信号。Web 端 shim 没有这个方法，按旧行为处理即可。
       if (typeof EditorPreload.sendAIListenersReady === 'function') {
         EditorPreload.sendAIListenersReady();
       }
+    }
+
+    // 默认新工程由 GUI（vm-manager-hoc）在 setProjectId 之后异步加载，
+    // 这里拿不到直接回调：轮询等 VM 装载出目标后再发工程就绪信号。
+    // 30 秒上限兜底，避免 GUI 内部异常时读工程/保存永远干等。
+    signalProjectLoadWhenReady () {
+      const startedAt = Date.now();
+      const timer = setInterval(() => {
+        const vm = this.props.vm;
+        const ready = !!(vm && vm.runtime && Array.isArray(vm.runtime.targets) && vm.runtime.targets.length > 0);
+        if (ready || Date.now() - startedAt > 30000) {
+          clearInterval(timer);
+          notifyProjectLoadComplete();
+        }
+      }, 200);
     }
     componentDidUpdate (prevProps, prevState) {
       if (this.props.projectChanged !== prevProps.projectChanged) {
@@ -6144,6 +6362,9 @@ const DesktopHOC = function (WrappedComponent) {
       stopFrameStreaming();
       stopSoloStream();
       isStageDetached = false;
+      if (this.props.vm.runtime && typeof this.props.vm.runtime.off === 'function') {
+        this.props.vm.runtime.off('RUNTIME_DISPOSED', this.handleRuntimeDisposed);
+      }
       if (this._flyoutFrostInterval) {
         clearInterval(this._flyoutFrostInterval);
         this._flyoutFrostInterval = null;
@@ -6305,23 +6526,37 @@ const DesktopHOC = function (WrappedComponent) {
         });
     }
 
+    // 第二道权限防线：服务端已经按权威工程校验过一次，真正写入本机 VM 之前
+    // 再按本地工程核对一遍（也能覆盖两端 zip 解析结果不一致的极端情况）。
+    // 主机广播不带 from，视为权威状态，不做过滤。
+    collabCheckRemotePermissions (projectJSON, localJSON) {
+      if (!localJSON) return null; // VM 尚未就绪：以服务端判定为准
+      const collabState = this.state.collaborationState;
+      const decision = evaluateProjectUpdate({
+        previous: localJSON,
+        next: projectJSON,
+        permissions: collabState ? collabState.permissions : null
+      });
+      return decision.allowed ? null : decision;
+    }
+
     // Compute how to apply a remote project: a full reload, or a list of
     // per-sprite operations applied in place.
-    collabBuildApplyPlan (projectJSON, zip) {
+    collabBuildApplyPlan (projectJSON, zip, localJSON) {
       const vm = this.props.vm;
-      const localJSON = JSON.parse(vm.toJSON());
+      const localState = localJSON || JSON.parse(vm.toJSON());
       const remoteStage = (projectJSON.targets || []).find(target => target.isStage);
-      const localStage = (localJSON.targets || []).find(target => target.isStage);
+      const localStage = (localState.targets || []).find(target => target.isStage);
       if (!remoteStage || !localStage) return {fullLoad: true};
 
       const stringify = value => collabStableStringify(value);
       // Monitor differences are applied in place through the runtime monitor
       // API; deliberately NOT a full reload (the most frequent source of
       // whole-project flicker: variable creation, monitor drags, checks)
-      const monitorChanges = collabMonitorChanges(localJSON.monitors, projectJSON.monitors);
-      if (stringify(projectJSON.extensionURLs || null) !== stringify(localJSON.extensionURLs || null) ||
-          stringify(projectJSON.customFonts || null) !== stringify(localJSON.customFonts || null) ||
-          stringify(projectJSON.extensionStorage || null) !== stringify(localJSON.extensionStorage || null)) {
+      const monitorChanges = collabMonitorChanges(localState.monitors, projectJSON.monitors);
+      if (stringify(projectJSON.extensionURLs || null) !== stringify(localState.extensionURLs || null) ||
+          stringify(projectJSON.customFonts || null) !== stringify(localState.customFonts || null) ||
+          stringify(projectJSON.extensionStorage || null) !== stringify(localState.extensionStorage || null)) {
         return {fullLoad: true};
       }
 
@@ -6331,7 +6566,7 @@ const DesktopHOC = function (WrappedComponent) {
       const remoteSprites = (projectJSON.targets || []).filter(target => !target.isStage);
       const localTargets = vm.runtime.targets.filter(target => target.isSprite && target.isSprite());
       const localTargetByName = new Map(localTargets.map(target => [target.getName(), target]));
-      const localJsonByName = new Map((localJSON.targets || [])
+      const localJsonByName = new Map((localState.targets || [])
         .filter(target => !target.isStage)
         .map(target => [target.name, target]));
       const remoteNames = new Set(remoteSprites.map(target => target.name));
@@ -6375,9 +6610,25 @@ const DesktopHOC = function (WrappedComponent) {
       if (!decoded) return;
       const {raw, projectJSON, zip} = decoded;
 
+      // 来自参与者的更新（带 from）在写入本机 VM 之前按本地工程再校验一次
+      // 权限；主机广播不带 from，直接应用。
+      let localJSON = null;
+      if (data && typeof data.from === 'string' && data.from) {
+        try {
+          localJSON = JSON.parse(this.props.vm.toJSON());
+        } catch (error) {
+          localJSON = null;
+        }
+        const denial = this.collabCheckRemotePermissions(projectJSON, localJSON);
+        if (denial) {
+          console.warn('Collab: rejected remote project update', denial.reason, denial.message);
+          return;
+        }
+      }
+
       let plan = null;
       try {
-        plan = this.collabBuildApplyPlan(projectJSON, zip);
+        plan = this.collabBuildApplyPlan(projectJSON, zip, localJSON);
       } catch (error) {
         console.error('Collab: incremental diff failed, falling back to reload', error);
       }
@@ -6732,6 +6983,9 @@ const DesktopHOC = function (WrappedComponent) {
       });
     }
 
+    // 注意：这里的包装只拦本机 UI 的调用（给用户即时提示），不是安全边界。
+    // 参与者可以绕过 UI 直接发 project-update，真正的强制在协作服务端的
+    // 语义校验（collaboration-project-policy）与 collabCheckRemotePermissions。
     wrapVMWithPermissions () {
       const vm = this.props.vm;
       if (!vm) return;
@@ -6783,6 +7037,47 @@ const DesktopHOC = function (WrappedComponent) {
       this.setState({
         title: newTitle
       });
+    }
+    /**
+     * 接续前的强制保存：把当前工程写回关联文件（没有关联文件时走另存为）。
+     * 与菜单栏「保存到电脑」同一套落盘通道（WrappedFileHandle → 主进程原子写），
+     * 区别只是这里直接用整包 arraybuffer，省掉流式管道。
+     * @returns {Promise<{success: boolean, cancelled?: boolean, readOnly?: boolean, error?: string, name?: string}>}
+     */
+    async saveProjectForHandoff () {
+      if (this.props.isViewOnly) {
+        // 只读工程没有可保存的内容，直接放行
+        return {success: true, readOnly: true};
+      }
+      let handle = this.props.fileHandle;
+      if (!handle) {
+        const suggested = `${(this.state.title || 'project').substring(0, 100)}.sb3`;
+        const picked = await EditorPreload.showSaveFilePicker(suggested);
+        if (!picked) {
+          return {success: false, cancelled: true};
+        }
+        handle = new WrappedFileHandle(picked.id, picked.name);
+      }
+      // .np1 是未压缩工程，必须按 np1 序列化，否则写进去的是 sb3 内容
+      const isNp1 = handle.name && handle.name.toLowerCase().endsWith('.np1');
+      const buffer = isNp1 ?
+        await this.props.vm.saveProjectNp1('arraybuffer') :
+        await this.props.vm.saveProjectSb3('arraybuffer');
+      const writable = await handle.createWritable();
+      await writable.write(new Uint8Array(buffer));
+      await writable.close();
+      if (this.props.fileHandle !== handle) {
+        this.props.onSetFileHandle(handle);
+        const title = String(handle.name || '').replace(/\.[^.]+$/, '');
+        if (title) this.handleUpdateProjectTitle(title);
+      }
+      this.props.onProjectUnchanged();
+      return {success: true, name: handle.name};
+    }
+    handleRuntimeDisposed () {
+      if (typeof EditorPreload !== 'undefined' && EditorPreload.dropPermissions) {
+        EditorPreload.dropPermissions();
+      }
     }
     async handleClickEncryptedSave () {
       const result = await showEncryptedSaveDialog(this.state.title);
@@ -7038,6 +7333,7 @@ const DesktopHOC = function (WrappedComponent) {
           onClickTodoList={handleClickTodoList}
           onClickProjectAnalysis={handleClickProjectAnalysis}
           onClickMobilePreview={handleClickMobilePreview}
+          onClickHandoff={handleClickHandoff}
           onClickDetachStage={isStageDetached ? handleReattachStage : () => handleDetachStage(this.props.vm)}
           onClickCollaborationHost={handleClickCollaborationHost}
           onClickCollaborationJoin={handleClickCollaborationJoin}
@@ -7078,7 +7374,11 @@ const DesktopHOC = function (WrappedComponent) {
     onShowErrorModal: PropTypes.func.isRequired,
     onViewsb3Save: PropTypes.func,
     vm: PropTypes.shape({
-      loadProject: PropTypes.func.isRequired
+      loadProject: PropTypes.func.isRequired,
+      runtime: PropTypes.shape({
+        on: PropTypes.func.isRequired,
+        off: PropTypes.func.isRequired
+      }).isRequired
     }).isRequired
   };
 
@@ -7109,6 +7409,7 @@ const DesktopHOC = function (WrappedComponent) {
     },
     onRequestNewProject: () => dispatch(requestNewProject(false)),
     onSetFileHandle: fileHandle => dispatch(setFileHandle(fileHandle)),
+    onProjectUnchanged: () => dispatch(setProjectUnchanged()),
     onSetReduxUsername: username => dispatch(setUsername(username)),
     onSetViewOnly: isViewOnly => dispatch(setViewOnly(isViewOnly)),
     onSetFullScreen: isFullScreen => dispatch(setFullScreen(isFullScreen)),
@@ -7138,6 +7439,10 @@ class SourceCodePanel extends React.Component {
       scriptCount: 0,
       status: null // {type: 'ok'|'error', msg}
     };
+    // 当前面板文本对应的目标 id（切换角色检测用）
+    this._displayedTargetId = null;
+    // 各目标未应用的编辑暂存（切换角色时保存，切回时恢复，避免丢失或误应用）
+    this._pendingTexts = new Map();
     this.gutterRef = React.createRef();
     this.handleTextChange = this.handleTextChange.bind(this);
     this.handleTextScroll = this.handleTextScroll.bind(this);
@@ -7145,26 +7450,40 @@ class SourceCodePanel extends React.Component {
     this.handleApply = this.handleApply.bind(this);
     this.handleCopy = this.handleCopy.bind(this);
     this.reloadFromTarget = this.reloadFromTarget.bind(this);
+    this.handleTargetSwitch = this.handleTargetSwitch.bind(this);
   }
   componentDidMount () {
     this.reloadFromTarget();
-    // 积木变化 / 目标切换 → 防抖同步；用户有未应用的编辑时不覆盖文本
+    // 防抖同步。触发源有三类：runtime 的 PROJECT_CHANGED / TARGETS_UPDATE
+    // （积木变化等），以及 VM 自身的 'targetsUpdate'——切换角色时
+    // vm.setEditingTarget 只会发后一个，前两个都不会触发。触发时再根据
+    // editingTarget 是否变化决定是跟随切换还是普通同步
     this._onSyncNeeded = () => {
       if (this._refreshTimer) clearTimeout(this._refreshTimer);
       this._refreshTimer = setTimeout(() => {
-        if (this.state.text === this.state.loadedText) this.reloadFromTarget();
+        const target = this.props.vm.editingTarget;
+        const editingId = target ? target.id : null;
+        if (editingId !== this._displayedTargetId) {
+          this.handleTargetSwitch();
+        } else if (this.state.text === this.state.loadedText) {
+          // 用户有未应用的编辑时不覆盖文本
+          this.reloadFromTarget();
+        }
       }, SOURCE_CODE_REFRESH_DELAY);
     };
     this.props.vm.runtime.on('PROJECT_CHANGED', this._onSyncNeeded);
     this.props.vm.runtime.on('TARGETS_UPDATE', this._onSyncNeeded);
+    this.props.vm.on('targetsUpdate', this._onSyncNeeded);
   }
   componentWillUnmount () {
     this.props.vm.runtime.removeListener('PROJECT_CHANGED', this._onSyncNeeded);
     this.props.vm.runtime.removeListener('TARGETS_UPDATE', this._onSyncNeeded);
+    this.props.vm.removeListener('targetsUpdate', this._onSyncNeeded);
     if (this._refreshTimer) clearTimeout(this._refreshTimer);
   }
   reloadFromTarget () {
     const target = this.props.vm.editingTarget;
+    this._displayedTargetId = target ? target.id : null;
     if (!target) {
       this.setState({ text: '', loadedText: '', targetName: '', scriptCount: 0, status: null });
       return;
@@ -7178,6 +7497,36 @@ class SourceCodePanel extends React.Component {
       scriptCount: scripts.length,
       status: null
     });
+  }
+  handleTargetSwitch () {
+    const prevId = this._displayedTargetId;
+    if (prevId) {
+      if (this.state.text !== this.state.loadedText) {
+        this._pendingTexts.set(prevId, {
+          text: this.state.text,
+          loadedText: this.state.loadedText,
+          scriptCount: this.state.scriptCount
+        });
+      } else {
+        this._pendingTexts.delete(prevId);
+      }
+    }
+    const target = this.props.vm.editingTarget;
+    const pending = target ? this._pendingTexts.get(target.id) : null;
+    if (pending) {
+      // 切回之前编辑过未应用的角色：恢复暂存的编辑
+      this._pendingTexts.delete(target.id);
+      this._displayedTargetId = target.id;
+      this.setState({
+        text: pending.text,
+        loadedText: pending.loadedText,
+        scriptCount: pending.scriptCount,
+        targetName: target.getName(),
+        status: null
+      });
+    } else {
+      this.reloadFromTarget();
+    }
   }
   handleTextChange (e) {
     this.setState({ text: e.target.value });
@@ -7327,6 +7676,8 @@ class SourceCodePanel extends React.Component {
 }
 SourceCodePanel.propTypes = {
   vm: PropTypes.shape({
+    on: PropTypes.func.isRequired,
+    removeListener: PropTypes.func.isRequired,
     runtime: PropTypes.shape({
       on: PropTypes.func.isRequired,
       removeListener: PropTypes.func.isRequired

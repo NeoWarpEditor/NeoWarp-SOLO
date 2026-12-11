@@ -1,3 +1,4 @@
+const path = require('path');
 const AbstractWindow = require('./abstract');
 const {ipcMain, nativeTheme, dialog} = require('electron');
 const {translate, getLocale} = require('../l10n');
@@ -8,6 +9,7 @@ const privilegedFetch = require('../fetch');
 const phoneSync = require('../phone-sync');
 const {registerAiModelConfigIpc} = require('../ai-model-configs');
 const {registerAiWorkflowIpc} = require('../ai-workflow-settings');
+const {writeFileAtomic} = require('../atomic-write-stream');
 const https = require('https');
 const http = require('http');
 const zlib = require('zlib');
@@ -378,13 +380,26 @@ class AIAssistantWindow extends AbstractWindow {
     this.window.setTitle(`AI Assistant`);
 
     this.ipc.handle('get-project-code', async () => {
-      // 编辑器页面还没挂好监听时先等就绪信号，再走原有 5 秒取码逻辑；
+      // 编辑器页面还没挂好监听时先等就绪信号，再走原有取码逻辑；
       // 否则请求落进未挂监听的页面里，AI 拿到 null 当成"工程是空的"
       if (this.editorWindow && !this.editorWindow.window.isDestroyed() &&
           this.editorWindow.aiListenersReady !== true) {
         await Promise.race([
           this.editorWindow.aiListenersReadyPromise,
           new Promise(resolve => setTimeout(resolve, 25000))
+        ]);
+        if (!this.editorWindow || this.editorWindow.window.isDestroyed()) {
+          return null;
+        }
+      }
+      // 监听就绪 ≠ 工程就绪：vm.loadProject 是异步的，SOLO 选完工程立刻
+      // 发消息时序列化到的是空/残缺 VM（"SOLO 读不到任何工程"）。等初始
+      // 工程加载流程结束再取；大工程的 toJSON 也可能很慢，超时给足。
+      if (this.editorWindow && !this.editorWindow.window.isDestroyed() &&
+          this.editorWindow.projectLoadComplete !== true) {
+        await Promise.race([
+          this.editorWindow.projectLoadedPromise,
+          new Promise(resolve => setTimeout(resolve, 60000))
         ]);
         if (!this.editorWindow || this.editorWindow.window.isDestroyed()) {
           return null;
@@ -406,30 +421,32 @@ class AIAssistantWindow extends AbstractWindow {
         };
         ipcMain.on('project-json-response', handler);
         this.editorWindow.window.webContents.send('request-project-json', { requestId });
+        // 大工程的 vm.toJSON() 同步序列化要数秒，5 秒会白白丢掉整次读取
         setTimeout(() => {
           ipcMain.removeListener('project-json-response', handler);
           resolve(null);
-        }, 5000);
+        }, 30000);
       });
     });
 
-    this.ipc.handle('apply-project', async (event, projectJSON) => {
+    this.ipc.handle('apply-project', async (event, projectJSON, sessionId) => {
       if (!this.editorWindow || this.editorWindow.window.isDestroyed()) {
         return { success: false, error: 'Editor window not available' };
       }
-      this.editorWindow.window.webContents.send('apply-project', { projectJSON });
+      // sessionId 让编辑器把这次应用记进对应对话的 AI 改动日志（用于「仅撤销 AI 修改」）
+      this.editorWindow.window.webContents.send('apply-project', { projectJSON, sessionId });
       return { success: true };
     });
 
-    this.ipc.handle('apply-sprite', async (event, spriteJSON, targetId) => {
+    this.ipc.handle('apply-sprite', async (event, spriteJSON, targetId, sessionId) => {
       if (!this.editorWindow || this.editorWindow.window.isDestroyed()) {
         return { success: false, error: 'Editor window not available' };
       }
-      this.editorWindow.window.webContents.send('apply-sprite', { spriteJSON, targetId });
+      this.editorWindow.window.webContents.send('apply-sprite', { spriteJSON, targetId, sessionId });
       return { success: true };
     });
 
-    this.ipc.handle('ai-tool-call', (event, toolName, params) => this.handleAIToolCall(toolName, params));
+    this.ipc.handle('ai-tool-call', (event, toolName, params, meta) => this.handleAIToolCall(toolName, params, meta));
 
     // 统一的 AI 模型配置存储（与 SOLO、扩展编辑器、桌面设置共用）：
     // 读取/保存/广播 + 打开桌面设置窗口
@@ -438,6 +455,34 @@ class AIAssistantWindow extends AbstractWindow {
     // AI 工作流设置（Plan / Spec / Goal 默认项与文档保存位置）：
     // 读取/保存/广播 + 选目录 + 文档落盘；SOLO 继承本窗口构造函数，自动获得
     registerAiWorkflowIpc(this.ipc);
+
+    // 导出对话 JSONL：对话内容存在渲染层 localStorage 里，渲染层负责把选中的
+    // 对话整理成 JSONL 文本；这里只负责弹保存对话框选位置，然后把文本落盘。
+    // SOLO 继承本构造函数，同样获得该通道
+    this.ipc.handle('ai-export-conversation-jsonl', async (event, payload) => {
+      const p = payload || {};
+      const suggested = typeof p.defaultName === 'string' && p.defaultName.trim() ? p.defaultName.trim() : 'conversation.jsonl';
+      const result = await dialog.showSaveDialog(this.window, {
+        title: '导出对话 / Export conversation',
+        defaultPath: suggested,
+        filters: [
+          {name: 'JSONL', extensions: ['jsonl']}
+        ]
+      });
+      if (result.canceled || !result.filePath) {
+        return {success: false, canceled: true};
+      }
+      let target = result.filePath;
+      if (path.extname(target).toLowerCase() !== '.jsonl') {
+        target += '.jsonl';
+      }
+      try {
+        await writeFileAtomic(target, String(p.content || ''));
+        return {success: true, path: target};
+      } catch (e) {
+        return {success: false, error: e.message};
+      }
+    });
 
     this.ipc.handle('get-sprite-library', async () => {
       if (!this.editorWindow || this.editorWindow.window.isDestroyed()) {
@@ -501,6 +546,8 @@ class AIAssistantWindow extends AbstractWindow {
       phoneSync.register(this, ipcMain);
       return phoneSync.getLinkInfo();
     });
+    // 手机编程：设置最大扫码连接数（0 = 不限）
+    this.ipc.handle('ai-set-phone-max-clients', (event, max) => phoneSync.setMaxClients(max));
     this.ipc.handle('ai-phone-get-state', () => phoneSync.getSnapshot());
     const onPhoneBroadcast = (event, payload) => {
       // 只接受 AI 窗口自身的广播
@@ -584,19 +631,19 @@ class AIAssistantWindow extends AbstractWindow {
    * 其余仍走编辑器（隐藏的后台 EditorWindow）。
    * @param {string} toolName
    * @param {object} params
+   * @param {object} [meta] 附加信息（目前只有 {sessionId}，用于 AI 改动日志归属对话）
    * @returns {Promise<object>}
    */
-  async handleAIToolCall (toolName, params) {
+  async handleAIToolCall (toolName, params, meta) {
     if (!this.editorWindow || this.editorWindow.window.isDestroyed()) {
       return { success: false, error: 'Editor window not available' };
     }
     // 隐藏编辑器刚创建时页面可能还没挂好 AI 监听（就绪信号未到）。先等它就绪
     // 再派发，否则调用石沉大海，AI 侧只会看到 30 秒超时（"AI 读不到新工程"）。
     // 信号迟迟不来（异常/旧版本页面）也按旧行为继续派发，宁多等不误事。
-    // 打包/恢复整个工程要压缩全部素材，大工程可能远超普通工具调用的 30 秒
+    // 撤销 AI 更改要整体重载工程，大工程可能远超普通工具调用的 30 秒
     const SLOW_TOOLS = {
-      captureProjectSnapshot: 180000,
-      restoreProjectSnapshot: 180000
+      undoAIChanges: 180000
     };
     if (this.editorWindow.aiListenersReady !== true) {
       const settleBudget = SLOW_TOOLS[toolName] ? 170000 : 25000;
@@ -605,6 +652,17 @@ class AIAssistantWindow extends AbstractWindow {
         new Promise(resolve => setTimeout(resolve, settleBudget))
       ]);
       // 等待期间可能被换工程（旧编辑器销毁）或窗口关闭
+      if (!this.editorWindow || this.editorWindow.window.isDestroyed()) {
+        return { success: false, error: 'Editor window not available' };
+      }
+    }
+    // 工具派发同样要等工程加载完成：加载中的 VM 是空/残缺的，读工具拿到
+    // 错误数据、写工具会把改动落在空工程上（再被下一次 loadProject 覆盖）
+    if (this.editorWindow.projectLoadComplete !== true) {
+      await Promise.race([
+        this.editorWindow.projectLoadedPromise,
+        new Promise(resolve => setTimeout(resolve, 60000))
+      ]);
       if (!this.editorWindow || this.editorWindow.window.isDestroyed()) {
         return { success: false, error: 'Editor window not available' };
       }
@@ -622,7 +680,7 @@ class AIAssistantWindow extends AbstractWindow {
         }
       };
       ipcMain.on('ai-tool-response', handler);
-      this.editorWindow.window.webContents.send('ai-tool-call', { requestId, toolName, params });
+      this.editorWindow.window.webContents.send('ai-tool-call', { requestId, toolName, params, meta });
       timer = setTimeout(() => {
         ipcMain.removeListener('ai-tool-response', handler);
         resolve({ success: false, error: 'Tool call timeout' });

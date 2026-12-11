@@ -162,6 +162,14 @@ class SoloWindow extends AIAssistantWindow {
     // 最近一帧舞台画面的像素尺寸（来自帧 PNG 头），决定弹出的舞台窗口比例
     this.stageFrameSize = null;
 
+    /**
+     * js 工程的 AI 写盘日志，用于「仅撤销 AI 的修改」：
+     * 每次写文件记下改动前后的完整内容；撤销时只回退「当前内容仍等于 AI 写完的版本」
+     * 的那些步骤，用户自己后来改过的内容原样保留。
+     * @type {Array<{sessionId: string, at: number, before: ?string, after: string}>}
+     */
+    this.jsWriteLog = [];
+
     this.window.setTitle('NeoWarp SOLO');
 
     this.ipc.handle('solo-get-state', () => ({
@@ -169,6 +177,10 @@ class SoloWindow extends AIAssistantWindow {
     }));
 
     this.ipc.handle('solo-pick-project', (event, type) => this.pickProject(type));
+
+    // 会话切换：渲染层按对话记录的工程路径恢复 / 清空工作区
+    this.ipc.handle('solo-adopt-project', (event, payload) => this.adoptProjectByPath(payload));
+    this.ipc.handle('solo-clear-project', () => this.clearProject());
 
     this.ipc.handle('solo-save-project', () => this.saveSb3Project());
 
@@ -283,7 +295,7 @@ class SoloWindow extends AIAssistantWindow {
       filters: [
         isJs
           ? {name: 'JavaScript', extensions: ['js']}
-          : {name: 'Scratch Project', extensions: ['sb3', 'np1', 'sb2', 'sb']}
+          : {name: 'Scratch Project', extensions: ['sb3', 'np1']}
       ]
     });
     if (result.canceled || !result.filePaths.length) {
@@ -308,6 +320,18 @@ class SoloWindow extends AIAssistantWindow {
     }
     if (!this.editorWindow || this.editorWindow.window.isDestroyed()) {
       return {success: false, error: 'Project is not loaded'};
+    }
+    // 工程还在加载时导出会把空工程写回源文件（覆盖用户数据），
+    // 必须等初始加载流程结束；加载失败（信号仍会到达）时导出的是
+    // VM 当前状态，与编辑器手动保存行为一致
+    if (this.editorWindow.projectLoadComplete !== true) {
+      await Promise.race([
+        this.editorWindow.projectLoadedPromise,
+        new Promise(resolve => setTimeout(resolve, 90000))
+      ]);
+      if (!this.editorWindow || this.editorWindow.window.isDestroyed()) {
+        return {success: false, error: 'Project is not loaded'};
+      }
     }
 
     const exported = await new Promise((resolve) => {
@@ -368,7 +392,8 @@ class SoloWindow extends AIAssistantWindow {
    * @param {object} params
    * @returns {Promise<object>}
    */
-  async handleAIToolCall (toolName, params) {
+  async handleAIToolCall (toolName, params, meta) {
+    const sessionId = (meta && meta.sessionId) || 'default';
     if (!this.soloProject) {
       if (toolName === 'createProject') {
         return this.createAiProject(params);
@@ -380,12 +405,114 @@ class SoloWindow extends AIAssistantWindow {
         return this.jsReadFile();
       }
       if (toolName === 'writeJsFile') {
-        return this.jsWriteFile(params && params.content);
+        return this.jsWriteFileTracked(params && params.content, sessionId);
+      }
+      // js 工程没有 Scratch VM，撤销走主进程本地维护的写盘日志
+      if (toolName === 'getAIChangeStatus') {
+        return this.jsChangeStatus(sessionId);
+      }
+      if (toolName === 'undoAIChanges') {
+        return this.jsUndoChanges(sessionId);
+      }
+      if (toolName === 'dropAIChanges') {
+        const before = this.jsWriteLog.length;
+        this.jsWriteLog = this.jsWriteLog.filter(entry => entry.sessionId !== sessionId);
+        return {success: true, data: {dropped: this.jsWriteLog.length !== before}};
       }
       // js 工程没有 Scratch VM，积木类工具必然失败，给个说得明白的错误
       return {success: false, error: 'Current project is a JavaScript file. Use read_js_file / write_js_file to work with it.'};
     }
-    return super.handleAIToolCall(toolName, params);
+    return super.handleAIToolCall(toolName, params, meta);
+  }
+
+  /**
+   * 读工程文件的完整内容（不截断）。撤销要拿它做「用户有没有再改过」的比对，
+   * jsReadFile 的截断版本不能用。
+   * @returns {Promise<?string>} 文件内容；读不到时 null
+   */
+  async jsReadRawContent () {
+    try {
+      return await fsPromises.readFile(this.soloProject.path, 'utf8');
+    } catch (error) {
+      return null;
+    }
+  }
+
+  /**
+   * 写文件并记账：记下改动前后内容，供「仅撤销 AI 的修改」使用。
+   * @param {string} content 新内容
+   * @param {string} sessionId 会话 id
+   * @returns {Promise<object>} 工具结果
+   */
+  async jsWriteFileTracked (content, sessionId) {
+    const before = await this.jsReadRawContent();
+    const result = await this.jsWriteFile(content);
+    if (result.success) {
+      this.jsWriteLog.push({sessionId, at: Date.now(), before, after: String(content)});
+      // 只留最近若干次写入，长对话不至于把源码攒满内存
+      if (this.jsWriteLog.length > 100) this.jsWriteLog.shift();
+    }
+    return result;
+  }
+
+  /**
+   * 可撤销的 AI 写文件次数。
+   * @param {string} sessionId 会话 id
+   * @returns {object} 工具结果
+   */
+  jsChangeStatus (sessionId) {
+    const entries = this.jsWriteLog.filter(entry => entry.sessionId === sessionId);
+    return {success: true, data: {
+      count: entries.length,
+      toolCount: entries.length,
+      tools: entries.length ? ['write_js_file'] : [],
+      updatedAt: entries.length ? entries[entries.length - 1].at : 0
+    }};
+  }
+
+  /**
+   * 撤销 AI 对这个 js 文件的修改：从最新一次写入往回退，只有在文件内容仍然
+   * 等于「AI 写完的那一版」时才回退到写入前的内容；用户自己改过就停下并如实上报。
+   * @param {string} sessionId 会话 id
+   * @returns {Promise<object>} 工具结果
+   */
+  async jsUndoChanges (sessionId) {
+    const entries = this.jsWriteLog.filter(entry => entry.sessionId === sessionId);
+    if (!entries.length) {
+      return {success: false, error: 'No AI changes to undo in this chat'};
+    }
+    const current = await this.jsReadRawContent();
+    if (current === null) {
+      return {success: false, error: 'Cannot read the project file'};
+    }
+
+    let working = current;
+    let reverted = 0;
+    const conflicts = [];
+    for (let i = entries.length - 1; i >= 0; i--) {
+      const entry = entries[i];
+      if (entry.before === null) {
+        // 文件原本不存在：删掉用户磁盘上的文件太危险，交给用户自己处理
+        conflicts.push({unit: this.soloProject.name, tool: 'write_js_file'});
+        continue;
+      }
+      if (working !== entry.after) {
+        conflicts.push({unit: this.soloProject.name, tool: 'write_js_file'});
+        continue;
+      }
+      const result = await this.jsWriteFile(entry.before);
+      if (!result.success) return result;
+      working = entry.before;
+      reverted++;
+    }
+
+    this.jsWriteLog = this.jsWriteLog.filter(entry => entry.sessionId !== sessionId);
+    return {success: true, data: {
+      reverted,
+      conflicts: conflicts.length,
+      conflictDetails: conflicts.slice(0, 20),
+      tools: reverted ? ['write_js_file'] : []
+    }};
   }
 
   /**
@@ -501,12 +628,84 @@ class SoloWindow extends AIAssistantWindow {
       name: path.basename(filePath),
       path: filePath
     };
+    // 换了工程，上一份文件的改动日志不再适用
+    this.jsWriteLog = [];
 
     // 页面（以及已连接的手机）立刻同步新工程状态：chip、舞台预览等
     try {
       this.window.webContents.send('solo-project-changed', {project: this.soloProject});
     } catch (e) {
       // Window might be closing
+    }
+  }
+
+  /**
+   * 会话切换：按对话记录的工程路径把工程换回来。
+   * 换走之前把当前 sb3 工程的 VM 状态尽力落盘一次——AI 在 VM 里的积木改动
+   * 只存在于隐藏编辑器，若不保存，切走再切回来会从磁盘旧版本重载，改动全丢。
+   * 落盘限时且失败不阻塞（fail-open），工程文件缺失时返回明确错误。
+   * @param {{path: string, type: 'sb3'|'js'}} payload
+   */
+  async adoptProjectByPath (payload) {
+    const filePath = payload && typeof payload.path === 'string' ? payload.path : '';
+    const type = payload && payload.type === 'js' ? 'js' : 'sb3';
+    if (!filePath) {
+      return {success: false, error: 'Missing project path'};
+    }
+    try {
+      await fsPromises.access(filePath, fsPromises.constants.R_OK);
+    } catch (error) {
+      return {success: false, error: 'Project file not found: ' + filePath};
+    }
+    // 同一工程不重复挂载（窗口重载后渲染层状态为空时会请求一次恢复）
+    if (this.soloProject && this.soloProject.type === type && this.soloProject.path === filePath &&
+        (type === 'js' || this.editorWindow)) {
+      return {success: true, project: {...this.soloProject}};
+    }
+    await this.persistCurrentProjectBeforeSwitch();
+    try {
+      await this.adoptProject(filePath, type);
+      return {success: true, project: {...this.soloProject}};
+    } catch (error) {
+      return {success: false, error: String((error && error.message) || error)};
+    }
+  }
+
+  /**
+   * 会话切换到“没绑工程的对话”：清空工作区。
+   * 同样先尽力落盘 sb3 的 VM 状态，然后关编辑器、停帧流并广播空工程。
+   */
+  async clearProject () {
+    await this.persistCurrentProjectBeforeSwitch();
+    this.disposeEditor();
+    this.stageRunning = false;
+    this.stagePaused = false;
+    this.stageFrameSize = null;
+    this.soloProject = null;
+    this.jsWriteLog = [];
+    try {
+      this.window.webContents.send('solo-project-changed', {project: null});
+    } catch (e) {
+      // Window might be closing
+    }
+    return {success: true};
+  }
+
+  /**
+   * 换工程前把当前 sb3 的 VM 状态写回源文件（与保存按钮同一套导出逻辑）。
+   * 限时 8s：导出卡死也不能阻塞会话切换；js 工程的内容本来就在磁盘上，无需处理。
+   */
+  async persistCurrentProjectBeforeSwitch () {
+    if (!this.soloProject || this.soloProject.type !== 'sb3') return;
+    if (!this.editorWindow || this.editorWindow.window.isDestroyed()) return;
+    if (this.editorWindow.projectLoadComplete !== true) return;
+    try {
+      await Promise.race([
+        this.saveSb3Project(),
+        new Promise((resolve) => setTimeout(resolve, 8000))
+      ]);
+    } catch (e) {
+      // 尽力而为：保存失败不阻塞切换
     }
   }
 
@@ -658,7 +857,8 @@ class SoloWindow extends AIAssistantWindow {
    * 舞台窗口就绪后主动问一次 VM 运行状态，让按钮摆到正确的档位。
    */
   queryStageRunState () {
-    if (!this.stageWindow || this.stageWindow.window.isDestroyed()) return;
+    const stageWindow = this.stageWindow;
+    if (!stageWindow || stageWindow.window.isDestroyed()) return;
     if (!this.editorWindow || this.editorWindow.window.isDestroyed()) return;
     const requestId = Date.now().toString() + Math.random().toString(16).slice(2);
     let timer = null;
@@ -668,10 +868,14 @@ class SoloWindow extends AIAssistantWindow {
         if (timer) clearTimeout(timer);
         const result = data.result || {};
         this.stageRunning = !!(result.data && result.data.running);
-        this.stageWindow.sendState({
-          running: this.stageRunning,
-          paused: this.stagePaused
-        });
+        // 等待响应期间舞台窗口可能已被关闭（换工程或用户手动关窗），
+        // 此时 this.stageWindow 已置空，不能再往旧引用发状态
+        if (this.stageWindow === stageWindow && !stageWindow.window.isDestroyed()) {
+          stageWindow.sendState({
+            running: this.stageRunning,
+            paused: this.stagePaused
+          });
+        }
       }
     };
     ipcMain.on('solo-stage-control-response', handler);
@@ -679,7 +883,9 @@ class SoloWindow extends AIAssistantWindow {
     timer = setTimeout(() => {
       ipcMain.removeListener('solo-stage-control-response', handler);
       // 超时也把已知状态发过去，窗口至少能正常显示
-      this.stageWindow.sendState({running: !!this.stageRunning, paused: this.stagePaused});
+      if (this.stageWindow === stageWindow && !stageWindow.window.isDestroyed()) {
+        stageWindow.sendState({running: !!this.stageRunning, paused: this.stagePaused});
+      }
     }, 3000);
   }
 

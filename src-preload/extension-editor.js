@@ -11,6 +11,8 @@ contextBridge.exposeInMainWorld('ExtensionEditorPreload', {
   confirmClose: (fileName) => ipcRenderer.invoke('extension-confirm-close', fileName),
   // 重命名磁盘文件（保留原目录）；返回 {path,name} | {error}
   rename: (path, newName) => ipcRenderer.invoke('extension-rename', {path, newName}),
+  // 多设备协同：把当前标签的扩展代码发送到手机（扫码）
+  openHandoff: () => ipcRenderer.invoke('extension-open-handoff'),
 
   // ── 添加到项目 ──
   // 当前打开的 Scratch 编辑器列表（不含 SOLO 后台宿主）：[{id, title}]
@@ -36,10 +38,13 @@ contextBridge.exposeInMainWorld('ExtensionEditorPreload', {
   // 统一的 AI 模型配置存储（与 AI 助手、SOLO、桌面设置共用）
   getAiModelConfigs: () => ipcRenderer.invoke('ai-get-model-configs'),
   saveAiModelConfigs: (payload) => ipcRenderer.invoke('ai-save-model-configs', payload),
+  // tw-ai-proxy 转发协议的能力令牌（主进程按窗口来源签发，带过期时间）
+  getAiProxyToken: (targets) => ipcRenderer.invoke('ai-get-proxy-token', {targets}),
   onAiModelConfigsChanged: (callback) => {
     ipcRenderer.on('ai-model-configs-changed', (event, data) => callback(data));
   },
-  openDesktopSettings: () => ipcRenderer.invoke('open-desktop-settings'),
+  // section: 打开后直达的设置分区（如 'ai' = 桌面设置的 AI 模型页）
+  openDesktopSettings: (section) => ipcRenderer.invoke('open-desktop-settings', section),
 
   // ── AI 面板弹出 / 恢复 ──
   // 编辑器侧：请求弹出（state 为交接的聊天状态，null 表示仅聚焦已有弹窗）
@@ -63,8 +68,27 @@ contextBridge.exposeInMainWorld('ExtensionEditorPreload', {
   popoutInsertCode: (code) => ipcRenderer.invoke('ai-popout-insert-code', code),
   // 用 AI 生成的代码替换编辑器整个文件内容
   popoutReplaceCode: (code) => ipcRenderer.invoke('ai-popout-replace-code', code),
+  // 应用 AI 编辑指令（replace / insert / patch）
+  popoutApplyEdit: (edit) => ipcRenderer.invoke('ai-popout-apply-edit', edit),
   popoutGetAiModelConfigs: () => ipcRenderer.invoke('ai-get-model-configs'),
   popoutSaveAiModelConfigs: (payload) => ipcRenderer.invoke('ai-save-model-configs', payload),
   reportPopoutState: (state) => ipcRenderer.send('ai-popout-state', state),
-  dockBack: (state) => ipcRenderer.invoke('ai-popout-dock-back', state)
+  dockBack: (state) => ipcRenderer.invoke('ai-popout-dock-back', state),
+
+  // ── 积木预览弹窗 ──
+  // 编辑器侧：点击活动栏积木预览按钮，打开 / 聚焦独立预览窗口
+  popoutBlocks: () => ipcRenderer.invoke('extension-popout-blocks'),
+  // 编辑器侧：弹窗关闭后重新停靠回侧栏
+  onBlocksPopoutClosed: (callback) => {
+    ipcRenderer.on('blocks-popout-closed', () => callback());
+  },
+  // 编辑器侧：停靠面板取当前代码解析出的积木信息
+  getBlocksInfo: () => ipcRenderer.invoke('blocks-get-info'),
+  // 弹窗侧：初始化信息（locale）
+  getBlocksPopoutInitial: () => ipcRenderer.invoke('blocks-popout-get-initial'),
+  onBlocksPopoutInit: (callback) => {
+    ipcRenderer.on('blocks-popout-init', (event, data) => callback(data));
+  },
+  // 弹窗侧：取当前扩展代码解析出的积木信息（主进程 vm 沙箱解析）
+  popoutGetBlocks: () => ipcRenderer.invoke('blocks-popout-get-info')
 });

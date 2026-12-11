@@ -10,13 +10,18 @@ contextBridge.exposeInMainWorld('AIAssistantPreload', {
   // 统一的 AI 模型配置存储（与 AI 助手、扩展编辑器、桌面设置共用）
   getModelConfigs: () => ipcRenderer.invoke('ai-get-model-configs'),
   saveModelConfigs: (payload) => ipcRenderer.invoke('ai-save-model-configs', payload),
-  openDesktopSettings: () => ipcRenderer.invoke('open-desktop-settings'),
+  // tw-ai-proxy 转发协议的能力令牌（主进程按窗口来源签发，带过期时间）
+  getAiProxyToken: (targets) => ipcRenderer.invoke('ai-get-proxy-token', {targets}),
+  // section: 打开后直达的设置分区（如 'ai' = 桌面设置的 AI 模型页）
+  openDesktopSettings: (section) => ipcRenderer.invoke('open-desktop-settings', section),
   // AI 工作流设置（Plan / Spec / Goal）：读取/保存/选目录/文档落盘
   getWorkflowSettings: () => ipcRenderer.invoke('ai-get-workflow-settings'),
   saveWorkflowSettings: (payload) => ipcRenderer.invoke('ai-save-workflow-settings', payload),
   pickWorkflowDocsDir: () => ipcRenderer.invoke('ai-pick-workflow-docs-dir'),
   saveWorkflowDoc: (payload) => ipcRenderer.invoke('ai-save-workflow-doc', payload),
   openWorkflowDocsDir: () => ipcRenderer.invoke('ai-open-workflow-docs-dir'),
+  // 导出对话 JSONL：渲染层把选中的对话整理成 JSONL 文本，主进程弹保存框落盘
+  exportConversationJsonl: (payload) => ipcRenderer.invoke('ai-export-conversation-jsonl', payload),
   callTool: (toolName, params) => ipcRenderer.invoke('ai-tool-call', toolName, params),
   webSearch: (query) => ipcRenderer.invoke('web-search', query),
   getTheme: () => ipcRenderer.invoke('ai-get-theme'),
@@ -24,6 +29,8 @@ contextBridge.exposeInMainWorld('AIAssistantPreload', {
   closeWindow: () => ipcRenderer.invoke('ai-close-window'),
   // 手机编程：获取局域网链接/二维码信息
   getPhoneLink: () => ipcRenderer.invoke('ai-get-phone-link'),
+  // 手机编程：设置最大扫码连接数（0 = 不限）
+  setPhoneMaxClients: (max) => ipcRenderer.invoke('ai-set-phone-max-clients', max),
   // 手机编程：把聊天状态变化广播给已连接的手机
   phoneSyncBroadcast: (payload) => ipcRenderer.send('ai-phone-broadcast', payload),
   onPhoneClientsChanged: (callback) => {
@@ -56,6 +63,9 @@ contextBridge.exposeInMainWorld('AIAssistantPreload', {
 contextBridge.exposeInMainWorld('SoloPreload', {
   getState: () => ipcRenderer.invoke('solo-get-state'),
   pickProject: (type) => ipcRenderer.invoke('solo-pick-project', type),
+  // 会话切换：按对话记录的路径恢复工程 / 清空工作区
+  adoptProject: (payload) => ipcRenderer.invoke('solo-adopt-project', payload),
+  clearProject: () => ipcRenderer.invoke('solo-clear-project'),
   saveProject: () => ipcRenderer.invoke('solo-save-project'),
   // 侧边栏舞台预览点击 → 弹出该对话工程的舞台窗口（绿旗/暂停）
   openStageWindow: () => ipcRenderer.invoke('solo-open-stage-window'),

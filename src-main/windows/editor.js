@@ -13,7 +13,7 @@ const AboutWindow = require('./about');
 const ContactWindow = require('./contact');
 const PackagerWindow = require('./packager');
 const {createAtomicWriteStream} = require('../atomic-write-stream');
-const {translate, updateLocale, getStrings} = require('../l10n');
+const {translate, updateLocale, getStrings, getLocale} = require('../l10n');
 const {APP_NAME} = require('../brand');
 const prompts = require('../prompts');
 const settings = require('../settings');
@@ -22,6 +22,7 @@ const privilegedFetch = require('../fetch');
 const RichPresence = require('../rich-presence.js');
 const FileAccessWindow = require('./file-access-window.js');
 const ExtensionDocumentationWindow = require('./extension-documentation.js');
+const SecurityPromptWindow = require('./security-prompt');
 const DetachedStageWindow = require('./detached-stage.js');
 const AIAssistantWindow = require('./ai-assistant');
 const TodoListWindow = require('./todo-list');
@@ -31,9 +32,11 @@ const CollaborationWindow = require('./collaboration');
 const MobilePreviewWindow = require('./mobile-preview');
 const HomeWindow = require('./home');
 const AbstractWindow = require('./abstract');
-const {scanExpands} = require('../neowarp-expands');
+const {scanExpands, resolveExpandsFilePath} = require('../neowarp-expands');
+const {extractExtensionInfos} = require('../extract-extension-info');
 const editorWindowEvents = require('../editor-window-events');
 const {getEffectiveTheme} = require('../effective-theme');
+const {decryptViewSb3, encryptViewSb3, hasViewSb3Magic} = require('../viewsb3-format');
 
 const TYPE_FILE = 'file';
 const TYPE_URL = 'url';
@@ -46,65 +49,6 @@ const NPNP_SALT_LENGTH = 16;
 const NPNP_IV_LENGTH = 12; // For AES-256-GCM
 const NPNP_AUTH_TAG_LENGTH = 16;
 const NPNP_PBKDF2_ITERATIONS = 100000;
-
-// .viewsb3 encrypted file format constants (fixed-key encryption for view-only sharing)
-const VSB3_MAGIC = Buffer.from('VSB3\x01');
-const VSB3_SALT = Buffer.from('NeoWarpViewSb3FixedSalt2024', 'utf8');
-const VSB3_IV = Buffer.from('ViewSb3FixIV', 'utf8');
-const VSB3_PBKDF2_PASSWORD = 'neowarp-viewsb3-viewonly-v1';
-const VSB3_PBKDF2_ITERATIONS = 10000;
-
-/**
- * Get the fixed key for viewsb3 encryption/decryption
- * @returns {Buffer} 32-byte key
- */
-const getViewSb3Key = () => {
-  return nodeCrypto.pbkdf2Sync(VSB3_PBKDF2_PASSWORD, VSB3_SALT, VSB3_PBKDF2_ITERATIONS, 32, 'sha256');
-};
-
-/**
- * Encrypt data for .viewsb3 format using AES-256-GCM with a fixed key
- * @param {Buffer} data - The data to encrypt
- * @returns {Buffer} The encrypted data in .viewsb3 format
- */
-const encryptViewSb3 = (data) => {
-  const key = getViewSb3Key();
-  const iv = VSB3_IV;
-
-  const cipher = nodeCrypto.createCipheriv('aes-256-gcm', key, iv);
-  const encrypted = Buffer.concat([cipher.update(data), cipher.final()]);
-  const authTag = cipher.getAuthTag();
-
-  return Buffer.concat([VSB3_MAGIC, iv, authTag, encrypted]);
-};
-
-/**
- * Decrypt .viewsb3 file data
- * @param {Buffer} data - The encrypted file data
- * @returns {Buffer} The decrypted sb3 data
- * @throws {Error} If the file is not a valid .viewsb3 file
- */
-const decryptViewSb3 = (data) => {
-  if (data.length < 5 + 12 + 16 ||
-      !data.slice(0, 5).equals(VSB3_MAGIC)) {
-    throw new Error('Not a valid .viewsb3 file');
-  }
-
-  const iv = data.slice(5, 5 + 12);
-  const authTag = data.slice(5 + 12, 5 + 12 + 16);
-  const encrypted = data.slice(5 + 12 + 16);
-
-  const key = getViewSb3Key();
-
-  const decipher = nodeCrypto.createDecipheriv('aes-256-gcm', key, iv);
-  decipher.setAuthTag(authTag);
-
-  try {
-    return Buffer.concat([decipher.update(encrypted), decipher.final()]);
-  } catch (e) {
-    throw new Error('Corrupted .viewsb3 file');
-  }
-};
 
 /**
  * Encrypt data using AES-256-GCM with a password-derived key
@@ -197,7 +141,7 @@ class OpenedFile {
     }
 
     if (this.type === TYPE_SAMPLE) {
-      const sampleRoot = path.resolve(__dirname, '../../dist-extensions/samples/');
+      const sampleRoot = path.join(path.resolve(__dirname, '../../dist-extensions/samples'), '/');
       const resolvedPath = path.join(sampleRoot, this.path);
       if (resolvedPath.startsWith(sampleRoot)) {
         const compressedPath = `${resolvedPath}.br`;
@@ -398,6 +342,27 @@ class EditorWindow extends ProjectRunningWindow {
       ipcMain.removeListener('editor-ai-listeners-ready', markAIListenersReady);
     });
 
+    // 工程加载完成信号：监听器挂好并不代表工程读完了——vm.loadProject 是
+    // 异步的，SOLO 用户选完工程立刻发消息时，request-project-json 会序列化
+    // 到一个空的/残缺的 VM（"SOLO 读不到任何工程"），工具与保存也会作用在
+    // 空工程上。渲染层在初始工程加载流程结束（成功或失败）后发来本信号，
+    // 读工程 / 工具派发 / 导出保存都等它。
+    this.projectLoadComplete = false;
+    this.projectLoadedPromise = new Promise(resolve => {
+      this.resolveProjectLoaded = resolve;
+    });
+    const markProjectLoadComplete = (event) => {
+      if (event.sender === this.window.webContents) {
+        this.projectLoadComplete = true;
+        this.resolveProjectLoaded();
+        ipcMain.removeListener('editor-project-load-complete', markProjectLoadComplete);
+      }
+    };
+    ipcMain.on('editor-project-load-complete', markProjectLoadComplete);
+    this.window.on('closed', () => {
+      ipcMain.removeListener('editor-project-load-complete', markProjectLoadComplete);
+    });
+
     // 通知图片编辑器等订阅者：项目列表发生了变化
     editorWindowEvents.emit('changed');
     this.window.on('closed', () => {
@@ -561,8 +526,7 @@ class EditorWindow extends ProjectRunningWindow {
       const {name, data} = await file.read();
 
       // Check if this is a .viewsb3 view-only file
-      const isViewSb3 = name.endsWith('.viewsb3') ||
-        (data && data.length >= 5 && data.slice(0, 5).equals(VSB3_MAGIC));
+      const isViewSb3 = name.toLowerCase().endsWith('.viewsb3') || hasViewSb3Magic(data);
       if (isViewSb3) {
         try {
           const decrypted = decryptViewSb3(data);
@@ -604,7 +568,7 @@ class EditorWindow extends ProjectRunningWindow {
     });
 
     this.ipc.on('set-locale', async (event, locale) => {
-      if (settings.locale !== locale) {
+      if (typeof locale === 'string' && settings.locale !== locale) {
         settings.locale = locale;
         updateLocale(locale);
 
@@ -662,6 +626,10 @@ class EditorWindow extends ProjectRunningWindow {
       this.window.setRepresentedFilename('');
     });
 
+    this.ipc.handle('drop-permissions', () => {
+      SecurityPromptWindow.dropPermissions(this.window);
+    });
+
     this.ipc.handle('show-open-file-picker', async () => {
       const result = await dialog.showOpenDialog(this.window, {
         properties: ['openFile'],
@@ -669,7 +637,7 @@ class EditorWindow extends ProjectRunningWindow {
         filters: [
           {
             name: 'Scratch Project',
-            extensions: ['np1', 'sb3', 'sb2', 'sb', 'npnp', 'viewsb3'],
+            extensions: ['np1', 'sb3', 'npnp', 'viewsb3'],
           }
         ]
       });
@@ -691,8 +659,12 @@ class EditorWindow extends ProjectRunningWindow {
     });
 
     this.ipc.handle('show-save-file-picker', async (event, suggestedName) => {
+      const lastDirectory = path.join(settings.lastDirectory, '/');
+      const joinedPath = path.join(lastDirectory, suggestedName);
+      const safeJoinedPath = joinedPath.startsWith(lastDirectory) ? joinedPath : lastDirectory;
+
       const result = await dialog.showSaveDialog(this.window, {
-        defaultPath: path.join(settings.lastDirectory, suggestedName),
+        defaultPath: safeJoinedPath,
         filters: [
           {
             name: 'NeoWarp Project',
@@ -1000,6 +972,13 @@ class EditorWindow extends ProjectRunningWindow {
       MobilePreviewWindow.show(this);
     });
 
+    // 编辑器「更多 → 接续」：把当前项目发送到手机
+    this.ipc.handle('open-handoff', () => {
+      // Imported late due to circular dependencies
+      const HandoffWindow = require('./handoff');
+      HandoffWindow.showSend(this);
+    });
+
     // NeoWarp: 扩展库「我的扩展」右键「编辑」——解码扩展代码送入扩展编辑器
     this.ipc.handle('open-extension-in-editor', async (event, payload) => {
       const {id, name, url} = payload || {};
@@ -1123,6 +1102,29 @@ class EditorWindow extends ProjectRunningWindow {
 
     // NeoWarp: 本地 Expands 扩展目录（扩展库 NeoWarp 标签的数据源）
     this.ipc.handle('get-neowarp-expands', () => scanExpands());
+
+    // NeoWarp: 扩展详情页积木列表——按扩展 URL 读取源码，在主进程 vm 沙箱里
+    // 解析 getInfo()（渲染层 CSP 禁 eval，只能在这里解析）
+    this.ipc.handle('get-extension-blocks', async (event, payload) => {
+      const {url} = payload || {};
+      let code = null;
+      try {
+        if (typeof url === 'string' && url.startsWith('data:')) {
+          code = decodeDataUrl(url);
+        } else if (typeof url === 'string' && url.startsWith('nw-expands:')) {
+          const filePath = resolveExpandsFilePath(url);
+          if (!filePath) throw new Error('Invalid expands URL');
+          code = (await fsPromises.readFile(filePath)).toString('utf8');
+        } else if (typeof url === 'string' && /^https?:/i.test(url)) {
+          code = (await privilegedFetch(url)).toString('utf8');
+        } else {
+          return {ok: false, extensions: null, error: 'unsupported-url'};
+        }
+      } catch (error) {
+        return {ok: false, extensions: null, error: String(error && error.message || error)};
+      }
+      return extractExtensionInfos(code, getLocale() || 'en');
+    });
 
     // 全局 UI 主题（桌面设置里配置）：编辑器挂载时读取一次，
     // 之后的变更由桌面设置广播（global-ui-theme-changed）推送

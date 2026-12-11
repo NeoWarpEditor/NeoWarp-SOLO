@@ -315,6 +315,22 @@
     "string": "Open User Data",
     "developer_comment": "Button in desktop settings to open the user data folder"
   },
+  "desktop-settings.crash-dumps": {
+    "string": "Crash dump logging (requires restart)",
+    "developer_comment": "Label for a dropdown in desktop settings controlling whether crash dumps are saved. Requires a restart to apply."
+  },
+  "desktop-settings.open-crash-dumps": {
+    "string": "Open Crash Dumps",
+    "developer_comment": "Button in desktop settings to open the folder where crash dumps are saved."
+  },
+  "desktop-settings.crash-dumps-none": {
+    "string": "Disabled",
+    "developer_comment": "Option in crash dump logging dropdown for not collecting them at all."
+  },
+  "desktop-settings.crash-dumps-local": {
+    "string": "Store on my computer (makes app start slightly slower)",
+    "developer_comment": "Option in crash dump logging dropdown for storing them on the user's computer, to be found later using the open crash dumps button. Setting up this logging takes a bit of time every time the app opens."
+  },
   "desktop-settings.top-bar-device-stats": {
     "string": "Show device usage in top bar",
     "developer_comment": "Toggle in desktop settings UI section to show CPU and memory usage in the editor's top bar"
@@ -406,6 +422,30 @@
   "desktop-settings.assoc-sb3-desc": {
     "string": "Open Scratch projects in NeoWarp when double-clicked",
     "developer_comment": "Description of the .sb3 file association toggle in desktop settings"
+  },
+  "desktop-settings.assoc-np1": {
+    "string": "Associate .np1 files",
+    "developer_comment": "Toggle in desktop settings to make NeoWarp the default app for .np1 (NeoWarp project) files"
+  },
+  "desktop-settings.assoc-np1-desc": {
+    "string": "Open NeoWarp projects in NeoWarp when double-clicked",
+    "developer_comment": "Description of the .np1 file association toggle in desktop settings"
+  },
+  "desktop-settings.assoc-npnp": {
+    "string": "Associate .npnp files",
+    "developer_comment": "Toggle in desktop settings to make NeoWarp the default app for .npnp (NeoWarp encrypted project) files"
+  },
+  "desktop-settings.assoc-npnp-desc": {
+    "string": "Open NeoWarp encrypted projects in NeoWarp when double-clicked",
+    "developer_comment": "Description of the .npnp file association toggle in desktop settings"
+  },
+  "desktop-settings.assoc-viewsb3": {
+    "string": "Associate .viewsb3 files",
+    "developer_comment": "Toggle in desktop settings to make NeoWarp the default app for .viewsb3 (NeoWarp view-only project) files"
+  },
+  "desktop-settings.assoc-viewsb3-desc": {
+    "string": "Open NeoWarp view-only projects in NeoWarp when double-clicked",
+    "developer_comment": "Description of the .viewsb3 file association toggle in desktop settings"
   },
   "desktop-settings.assoc-js": {
     "string": "Associate .js files",

@@ -5,20 +5,50 @@ const {app, protocol, net} = require('electron');
 const {getDist, getPlatform} = require('./platform');
 const packageJSON = require('../package.json');
 const {getExpandsRoots} = require('./neowarp-expands');
+const aiProxy = require('./ai-proxy');
 
 /**
  * @typedef Metadata
  * @property {string} root
  * @property {boolean} [standard] Defaults to false
+ * @property {boolean} [cors] Defaults to false
  * @property {boolean} [supportFetch] Defaults to false
  * @property {boolean} [secure] Defaults to false
  * @property {boolean} [brotli] Defaults to false
  * @property {boolean} [embeddable] Defaults to false
  * @property {boolean} [stream] Defaults to false
  * @property {string} [directoryIndex] Defaults to none
- * @property {string} [defaultExtension] Defaults to n one
+ * @property {string} [defaultExtension] Defaults to none
  * @property {string} [csp] Defaults to none
  */
+
+// 含 AI 的页面（助手 / SOLO / 扩展编辑器 / 桌面设置）允许直连的唯一域名白名单。
+//
+// 这里以前是 `connect-src *`：页面里任何一个被注入的脚本（AI 返回内容渲染、
+// 扩展代码、上游 CDN 脚本）都能把对话内容或 API Key 静默 POST 到任意域名。
+// 自定义端点不需要直连——页面统一走 tw-ai-proxy:// 由主进程转发（不受 CORS
+// 限制），因此直连只保留内置服务商与本地推理服务。
+const AI_CONNECT_SRC = [
+  "'self'",
+  'tw-ai-proxy:',
+  // 内置服务商，须与 ai-assistant.html 的 PROVIDERS / desktop-settings.html 的 AI_PROVIDERS 一致
+  'https://api.openai.com',
+  'https://api.anthropic.com',
+  'https://api.deepseek.com',
+  'https://open.bigmodel.cn',
+  'https://api.moonshot.cn',
+  'https://generativelanguage.googleapis.com',
+  'https://api.huaweicloud.com',
+  'https://dashscope.aliyuncs.com',
+  // 本地推理（Ollama / LM Studio / llama.cpp）走回环地址，不经过代理也能用
+  'http://localhost:*',
+  'http://127.0.0.1:*',
+  'http://[::1]:11434'
+].join(' ');
+
+// AI 页面的统一收尾指令：禁止被 iframe 嵌套（点击劫持/读屏外传）、禁止 <base>
+// 改写相对地址（把 'self' 脚本指到外部域）、禁止表单外提。
+const AI_EXTRA_CSP = "object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
 
 /** @type {Record<string, Metadata>} */
 const FILE_SCHEMES = {
@@ -31,9 +61,10 @@ const FILE_SCHEMES = {
   },
   'tw-desktop-settings': {
     root: path.resolve(__dirname, '../src-renderer/desktop-settings'),
-    // connect-src 放开是为了「AI 模型」页的测试连接（tw-ai-proxy 转发，直连回退）
+    // connect-src 只放开内置 AI 端点与 tw-ai-proxy（「AI 模型」页的测试连接与拉取模型列表）
     // img-src 放开 http/https：主页自定义 HTML Logo 可能引用网络图片，设置页预览需保持一致
-    csp: "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data: http: https:; connect-src * tw-ai-proxy:"
+    csp: "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data: http: https:; connect-src " +
+      AI_CONNECT_SRC + '; ' + AI_EXTRA_CSP
   },
   'tw-privacy': {
     root: path.resolve(__dirname, '../src-renderer/privacy'),
@@ -70,12 +101,15 @@ const FILE_SCHEMES = {
   'tw-library': {
     root: path.resolve(__dirname, '../dist-library-files'),
     supportFetch: true,
+    cors: true,
     brotli: true,
     csp: "default-src 'none';"
   },
   'tw-extensions': {
     root: path.resolve(__dirname, '../dist-extensions'),
+    standard: true,
     supportFetch: true,
+    cors: true,
     brotli: true,
     embeddable: true,
     stream: true,
@@ -85,7 +119,7 @@ const FILE_SCHEMES = {
   },
   'tw-update': {
     root: path.resolve(__dirname, '../src-renderer/update'),
-    csp: "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src https://desktop.turbowarp.org"
+    csp: "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src https://np.sy1.top"
   },
   'tw-security-prompt': {
     root: path.resolve(__dirname, '../src-renderer/security-prompt'),
@@ -103,7 +137,8 @@ const FILE_SCHEMES = {
     root: path.resolve(__dirname, '../src-renderer/ai-assistant'),
     standard: true,
     secure: true,
-    csp: "default-src 'none'; style-src 'unsafe-inline' https://cdn.jsdelivr.net; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; connect-src * tw-ai-proxy:; img-src 'self' data: https:; font-src 'self' https://cdn.jsdelivr.net"
+    csp: "default-src 'none'; style-src 'unsafe-inline' https://cdn.jsdelivr.net; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; connect-src " +
+      AI_CONNECT_SRC + "; img-src 'self' data: https:; font-src 'self' https://cdn.jsdelivr.net; " + AI_EXTRA_CSP
   },
   // SOLO 与 AI 助手共用同一套页面文件，但协议不同源：
   // localStorage 隔离，SOLO 拥有独立的会话记录与免责声明状态
@@ -111,7 +146,8 @@ const FILE_SCHEMES = {
     root: path.resolve(__dirname, '../src-renderer/ai-assistant'),
     standard: true,
     secure: true,
-    csp: "default-src 'none'; style-src 'unsafe-inline' https://cdn.jsdelivr.net; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; connect-src * tw-ai-proxy:; img-src 'self' data: https:; font-src 'self' https://cdn.jsdelivr.net"
+    csp: "default-src 'none'; style-src 'unsafe-inline' https://cdn.jsdelivr.net; script-src 'self' 'unsafe-inline' https://cdnjs.cloudflare.com; connect-src " +
+      AI_CONNECT_SRC + "; img-src 'self' data: https:; font-src 'self' https://cdn.jsdelivr.net; " + AI_EXTRA_CSP
   },
   // SOLO 舞台窗口：展示后台编辑器 VM 的舞台画面（帧由主进程推送）
   'tw-solo-stage': {
@@ -128,7 +164,9 @@ const FILE_SCHEMES = {
     root: path.resolve(__dirname, '../src-renderer/image-editor'),
     standard: true,
     secure: true,
-    csp: "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data: blob:"
+    // connect-src 与其余 AI 页面一致：内置服务商直连、自定义端点走 tw-ai-proxy
+    csp: "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data: blob:; connect-src " +
+      AI_CONNECT_SRC + '; ' + AI_EXTRA_CSP
   },
   'tw-project-analysis': {
     root: path.resolve(__dirname, '../src-renderer/project-analysis'),
@@ -154,14 +192,22 @@ const FILE_SCHEMES = {
     secure: true,
     csp: "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:"
   },
+  // 多设备协同「接续」窗口：二维码 + 收发状态
+  'tw-handoff': {
+    root: path.resolve(__dirname, '../src-renderer/handoff'),
+    standard: true,
+    secure: true,
+    csp: "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self' data:"
+  },
   'tw-extension-editor': {
     root: path.resolve(__dirname, '../src-renderer/extension-editor'),
     standard: true,
     supportFetch: true,
     secure: true,
     // Monaco 的脚本/字体/Worker 全部同源（页面内 vs/ 目录），仅样式需要内联；
-    // connect-src 放开是为了直连自定义 AI 端点（tw-ai-proxy 不可用时回退）
-    csp: "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; worker-src 'self' blob:; connect-src * tw-ai-proxy:"
+    // connect-src 只放开内置 AI 端点与 tw-ai-proxy（自定义端点经主进程转发）
+    csp: "default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; worker-src 'self' blob:; connect-src " +
+      AI_CONNECT_SRC + '; ' + AI_EXTRA_CSP
   },
   // nw-expands 由 createExpandsProtocolHandler 处理（根目录运行时才确定），
   // 不走下面的静态 FILE_SCHEMES 流程
@@ -214,6 +260,7 @@ protocol.registerSchemesAsPrivileged([
     privileges: {
       standard: !!metadata.standard,
       supportFetchAPI: !!metadata.supportFetch,
+      corsEnabled: !!metadata.cors,
       secure: !!metadata.secure,
       stream: !!metadata.stream
     }
@@ -226,7 +273,12 @@ protocol.registerSchemesAsPrivileged([
       supportFetchAPI: true,
       secure: true,
       stream: true,
-      bypassCSP: true
+      // 不带 bypassCSP：页面自己的 connect-src 仍然对转发协议生效。
+      // 之前的 bypassCSP 等于让所有窗口都能绕过 connect-src 访问转发协议，
+      // 而主进程侧的来源判定又是 fail-open 的——两者叠加，这条协议就是
+      // 「任意域名 + 任意请求头」的外传通道。真正把住门的是主进程侧的
+      // 能力令牌（见 ai-proxy.js），CSP 只是多一层。
+      bypassCSP: false
     }
   },
   {
@@ -311,7 +363,7 @@ const getBaseProtocolHeaders = metadata => {
     result['content-security-policy'] = metadata.csp;
   }
 
-  // Don't allow things like extensiosn to embed custom protocols
+  // Don't allow things like extensions to embed custom protocols
   if (!metadata.embeddable) {
     result['x-frame-options'] = 'DENY';
   }
@@ -527,7 +579,8 @@ const readProtocolRequestBody = async (request) => {
     const {done, value} = await reader.read();
     if (done) break;
     total += value.byteLength;
-    if (total > 64 * 1024 * 1024) {
+    // 对话请求带上截图也远小于 16MB；限制体积避免代理被当作大文件上传通道
+    if (total > 16 * 1024 * 1024) {
       throw new Error('AI proxy request body too large');
     }
     chunks.push(Buffer.from(value));
@@ -535,9 +588,97 @@ const readProtocolRequestBody = async (request) => {
   return Buffer.concat(chunks);
 };
 
+// 只有 AI 助手 / SOLO / 扩展编辑器 / 桌面设置 / 图片编辑器这些页面可以用转发协议，
+// 见 ai-proxy.js 的 ALLOWED_CALLER_ORIGINS。
+// tw-ai-proxy 现在不再带 bypassCSP，但页面自己的 connect-src 并不是可靠的
+// 边界（没有 CSP 的页面等于全开，页面里被注入的脚本照样能发请求），所以
+// 真正把门的是主进程侧的能力令牌：令牌只签发给白名单页面（按发起窗口的
+// 真实 URL 校验），别的窗口连令牌都拿不到；令牌同时约束可访问的目标，
+// 页面里的 connect-src 白名单不再被转发协议绕过。
+
+// 允许页面透传的请求头白名单。Cookie / Host / Proxy-* / Sec-* 等一律丢弃，
+// 既防借代理发送带凭据的请求，也防污染主进程发起的连接。
+const AI_PROXY_ALLOWED_HEADERS = new Set([
+  'content-type',
+  'accept',
+  'accept-language',
+  'authorization',
+  'api-key',
+  'x-api-key',
+  'x-goog-api-key',
+  'anthropic-version',
+  'anthropic-beta',
+  'anthropic-dangerous-direct-browser-access',
+  'openai-organization',
+  'openai-project',
+  'x-requested-with'
+]);
+
+// 携带凭据的请求头：只允许发往 https 或回环地址，避免 API Key 明文外传
+const AI_PROXY_CREDENTIAL_HEADERS = new Set([
+  'authorization',
+  'api-key',
+  'x-api-key',
+  'x-goog-api-key'
+]);
+
+const forbiddenProxyError = (message) => {
+  const error = new Error(message || 'AI proxy caller not allowed');
+  error.forbidden = true;
+  return error;
+};
+
 /**
- * 转发 AI API 请求。只允许 http/https 目标；Authorization 等请求头
- * 由页面编码在查询参数中传过来，SSE 响应体以流的形式原样透传。
+ * 解析页面编码进 &h= 的请求头，并按白名单过滤。
+ * @param {string|null} headersParam
+ * @param {URL} targetURL 目标地址（凭据头据此判断能不能发）
+ * @returns {Record<string, string>}
+ */
+const sanitizeProxyHeaders = (headersParam, targetURL) => {
+  const raw = headersParam ?
+    JSON.parse(Buffer.from(headersParam, 'base64url').toString('utf8')) :
+    {};
+  const headers = {};
+  if (!raw || typeof raw !== 'object') return headers;
+  // 凭据头只在 https / 回环目标上放行：明文 http 的远端目标会直接吃掉
+  // 用户的 API Key
+  const allowCredentials = targetURL.protocol === 'https:' ||
+    aiProxy.isLoopbackHost(targetURL.hostname);
+  for (const [key, value] of Object.entries(raw)) {
+    if (typeof value !== 'string') continue;
+    const lower = key.toLowerCase();
+    if (!AI_PROXY_ALLOWED_HEADERS.has(lower)) continue;
+    if (AI_PROXY_CREDENTIAL_HEADERS.has(lower) && !allowCredentials) continue;
+    headers[key] = value;
+  }
+  return headers;
+};
+
+/**
+ * 响应里的 CORS 头：回显调用方来源（已与令牌绑定来源核对过），
+ * 没有来源头时才退回到 *。
+ * @param {Request} request
+ * @returns {string}
+ */
+const getAllowedResponseOrigin = (request) => {
+  // 原样回显：CORS 校验要求与请求来源逐字一致，不能做大小写变换
+  const origin = String((request.headers && request.headers.get('origin')) || '');
+  if (!origin) return '*';
+  if (origin.toLowerCase() === 'null') return 'null';
+  return origin;
+};
+
+/**
+ * 转发 AI API 请求。
+ *
+ * 三道闸门（缺一不可）：
+ *   1. 能力令牌：没有有效令牌一律 403（不再「拿不到来源头就放行」）；
+ *   2. 来源一致：请求带 Origin / Referer 时必须与令牌绑定的页面一致；
+ *   3. 目标白名单：只允许转发到内置服务商、用户已保存的自定义端点、回环
+ *      地址，云厂商元数据地址与未授权的内网地址一律拒绝。
+ *
+ * Authorization 等请求头由页面编码在查询参数中传过来，SSE 响应体以流的
+ * 形式原样透传。
  */
 const createAIProxyHandler = () => async (request) => {
   try {
@@ -547,37 +688,92 @@ const createAIProxyHandler = () => async (request) => {
     }
     const target = parsed.searchParams.get('u');
     const headersParam = parsed.searchParams.get('h');
-    if (!target || !/^https?:\/\//i.test(target)) {
-      throw new Error('Invalid AI proxy target');
+    const token = parsed.searchParams.get('k');
+
+    // ① 能力令牌
+    const grant = aiProxy.verifyToken(token);
+    if (!grant) {
+      throw forbiddenProxyError('AI proxy token missing or expired');
     }
-    const headers = headersParam ?
-      JSON.parse(Buffer.from(headersParam, 'base64url').toString('utf8')) :
-      {};
+    // ② 来源一致性
+    if (!aiProxy.isCallerOriginConsistent(request, grant)) {
+      throw forbiddenProxyError('AI proxy caller origin mismatch');
+    }
+    // ③ 目标白名单
+    if (!target || !/^https?:\/\//i.test(target)) {
+      throw forbiddenProxyError('Invalid AI proxy target');
+    }
+    const targetURL = new URL(target);
+    if (!aiProxy.isTargetAllowed(targetURL, grant)) {
+      throw forbiddenProxyError('AI proxy target not allowed');
+    }
+
+    const responseOrigin = getAllowedResponseOrigin(request);
+
+    // CORS 预检：直接应答，不转发给目标
+    if (request.method === 'OPTIONS') {
+      const requested = String(request.headers.get('access-control-request-headers') || '')
+        .split(',')
+        .map((value) => value.trim().toLowerCase())
+        .filter((value) => value && AI_PROXY_ALLOWED_HEADERS.has(value));
+      return new Response(null, {
+        status: 204,
+        headers: {
+          'access-control-allow-origin': responseOrigin,
+          'access-control-allow-methods': 'GET, POST, OPTIONS',
+          'access-control-allow-headers': requested.join(', '),
+          'access-control-max-age': '600',
+          'vary': 'Origin'
+        }
+      });
+    }
+
+    const headers = sanitizeProxyHeaders(headersParam, targetURL);
     const body = await readProtocolRequestBody(request);
     const response = await net.fetch(target, {
       method: request.method,
       headers,
-      body
+      body,
+      // 绝不携带目标站点的 Cookie：代理必须是无凭据的裸请求，否则页面脚本
+      // 可以借它读走用户在任何已登录网站里的私有数据。
+      credentials: 'omit'
     });
     const responseHeaders = {};
     response.headers.forEach((value, key) => {
+      // 目标站点的 Set-Cookie 不该借代理落到本地协议上
+      if (key.toLowerCase() === 'set-cookie') return;
       responseHeaders[key] = value;
     });
-    // 页面源是 tw-ai-assistant://，补一个宽松的 CORS 头以防万一
-    responseHeaders['access-control-allow-origin'] = '*';
+    responseHeaders['access-control-allow-origin'] = responseOrigin;
+    responseHeaders['vary'] = responseHeaders['vary'] ?
+      `${responseHeaders['vary']}, Origin` :
+      'Origin';
     return new Response(response.body, {
       status: response.status,
       headers: responseHeaders
     });
   } catch (error) {
-    console.error('[ai-proxy]', error);
+    const status = error && error.forbidden ? 403 : 502;
+    if (error && error.forbidden) {
+      // 被拒绝的请求通常是探测行为，记警告即可，不必刷错误日志
+      console.warn('[ai-proxy]', error.message);
+    } else {
+      console.error('[ai-proxy]', error);
+    }
+    let responseOrigin = '*';
+    try {
+      responseOrigin = getAllowedResponseOrigin(request);
+    } catch (ignored) {
+      // 请求对象异常时退回 *
+    }
     return new Response(JSON.stringify({
       error: {message: String((error && error.message) || error)}
     }), {
-      status: 502,
+      status,
       headers: {
         'content-type': 'application/json',
-        'access-control-allow-origin': '*'
+        'access-control-allow-origin': responseOrigin,
+        'vary': 'Origin'
       }
     });
   }

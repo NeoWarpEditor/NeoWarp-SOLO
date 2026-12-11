@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('EditorPreload', {
   getFile: (id) => ipcRenderer.invoke('get-file', id),
   openedFile: (id) => ipcRenderer.invoke('opened-file', id),
   closedFile: () => ipcRenderer.invoke('closed-file'),
+  dropPermissions: () => ipcRenderer.invoke('drop-permissions'),
   showSaveFilePicker: (suggestedName) => ipcRenderer.invoke('show-save-file-picker', suggestedName),
   showOpenFilePicker: () => ipcRenderer.invoke('show-open-file-picker'),
   setLocale: (locale) => ipcRenderer.sendSync('set-locale', locale),
@@ -72,11 +73,27 @@ contextBridge.exposeInMainWorld('EditorPreload', {
     });
   },
   getNeowarpExpands: () => ipcRenderer.invoke('get-neowarp-expands'),
+  // NeoWarp: 扩展库详情页——读取扩展源码并解析积木定义（主进程 vm 沙箱）
+  getExtensionBlocks: (payload) => ipcRenderer.invoke('get-extension-blocks', payload),
   openAI: () => ipcRenderer.invoke('open-ai-assistant'),
   openTodoList: () => ipcRenderer.invoke('open-todo-list'),
   openProjectAnalysis: () => ipcRenderer.invoke('open-project-analysis'),
   openTaskManager: () => ipcRenderer.invoke('open-task-manager'),
   openMobilePreview: () => ipcRenderer.invoke('open-mobile-preview'),
+  openHandoff: () => ipcRenderer.invoke('open-handoff'),
+  // 接续（多设备协同）：主进程询问工程保存状态 / 请求保存当前工程
+  onHandoffQuerySaveState: (callback) => {
+    ipcRenderer.on('handoff-query-save-state', (event, data) => callback(data));
+  },
+  sendHandoffSaveState: (data) => {
+    ipcRenderer.send('handoff-save-state-response', data);
+  },
+  onHandoffSaveProject: (callback) => {
+    ipcRenderer.on('handoff-save-project', (event, data) => callback(data));
+  },
+  sendHandoffSaveProjectResult: (data) => {
+    ipcRenderer.send('handoff-save-project-response', data);
+  },
   onRequestProjectJSON: (callback) => {
     ipcRenderer.on('request-project-json', (event, data) => {
       callback(data);
@@ -117,6 +134,12 @@ contextBridge.exposeInMainWorld('EditorPreload', {
   // 的页面里石沉大海（AI 侧表现为整轮 30 秒超时，"AI 读不到新工程"）
   sendAIListenersReady: () => {
     ipcRenderer.send('editor-ai-listeners-ready');
+  },
+  // 初始工程加载流程结束（成功或失败）后的信号：监听器就绪 ≠ 工程就绪，
+  // vm.loadProject 是异步的；SOLO 的读工程 / 工具派发 / 导出保存等它，
+  // 否则读到的是加载中的空工程（"SOLO 读不到任何工程"）
+  sendProjectLoadComplete: () => {
+    ipcRenderer.send('editor-project-load-complete');
   },
   // 扩展编辑器「添加到项目」：主进程转来的扩展代码，由当前项目的 VM 加载
   onAddExtension: (callback) => {

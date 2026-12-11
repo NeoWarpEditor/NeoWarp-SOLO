@@ -19,3 +19,21 @@ npm-debug.log*
 Thumbs.db
 .DS_Store
 desktop.ini
+# Apple App Store Connect API key
+*.p8
+# Patch backups (patch-package only reads *.patch)
+patches/*.bak*
+# Local artifacts
+.dbg/
+backups/
+upgrade-backup-*/
+webpack-build.log
+nul
+build/rcedit-x64.exe
+# Python bytecode
+__pycache__/
+*.pyc
+# ZCode session artifacts
+.zcode/
+# Local CI trial checkout (contains its own .git, never commit)
+.ci-test/
