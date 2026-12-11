@@ -4043,6 +4043,38 @@
         }
         .settings-empty-icon svg { width: 22px; height: 22px; }
 
+        /* ── 内联模型配置：操作栏与卡片操作按钮 ── */
+        .model-config-actions {
+            display: flex;
+            gap: 8px;
+            margin-bottom: 14px;
+        }
+        .model-config-actions .btn { flex: 0 0 auto; }
+        .config-card-actions {
+            display: flex;
+            gap: 4px;
+            margin-top: 8px;
+        }
+        .config-card-action {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            padding: 4px 9px;
+            border: 0.5px solid var(--border);
+            border-radius: var(--radius-full);
+            background: var(--surface-secondary);
+            color: var(--text-secondary);
+            font-family: inherit;
+            font-size: 11.5px;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background var(--transition), color var(--transition);
+        }
+        .config-card-action:hover { background: var(--surface-hover); color: var(--text); }
+        .config-card-action.danger:hover { background: rgba(231,76,60,0.12); color: #e74c3c; }
+        .config-card-action svg { width: 13px; height: 13px; }
+
         .open-settings-btn {
             display: flex;
             align-items: center;
@@ -6260,6 +6292,12 @@
                     </div>
 
                     <div class="settings-pane active" id="settingsPaneModels" role="tabpanel">
+                        <div class="model-config-actions">
+                            <button class="btn btn-primary" id="addModelBtn" type="button">
+                                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" style="width:16px;height:16px;"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                                <span id="addModelBtnLabel">添加模型</span>
+                            </button>
+                        </div>
                         <button class="open-settings-btn" id="openDesktopSettingsBtn" type="button">
                             <svg class="open-settings-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
                                 <circle cx="12" cy="12" r="3"></circle>
@@ -7361,6 +7399,7 @@
 
     var TRANSLATIONS = {
         en: {
+            providerCustom: 'Custom',
             appTitle: 'AI Assistant',
             sidebarTitle: 'Chats',
             sidebarTodoLabel: 'To-do',
@@ -7682,6 +7721,7 @@
             exportJsonlFail: 'Export failed',
         },
         zh: {
+            providerCustom: '自定义',
             appTitle: 'AI 助手',
             sidebarTitle: '对话列表',
             sidebarTodoLabel: '待办事项',
@@ -7930,7 +7970,7 @@
             duplicateModel: '复制',
             duplicatedName: '{name} 副本',
             modelDuplicated: '已复制为 {name}',
-            noModels: '还没有模型配置。\n点击下方按钮前往应用设置添加。',
+            noModels: '还没有模型配置。\n点击下方「添加模型」按钮开始配置 API Key。',
             manageInSettings: '在应用设置中管理模型',
             manageOnDesktop: '请在电脑端管理模型配置',
             freeModelsTitle: '免费模型',
@@ -10359,6 +10399,276 @@
         return p.apiFormat !== 'ollama' && currentConfig.apiFormat !== 'ollama';
     }
 
+    // ── SOLO 内联模型配置编辑器（无需跳转桌面设置）──
+    // 复用已有的 PROVIDERS / savedConfigs / saveConfigs / aiFetch / 通用对话框 CSS。
+    function providerIsCustom(provider) {
+        var p = PROVIDERS[provider] || {};
+        return !!(p.isCustom || provider === 'custom');
+    }
+    function endpointForProvider(provider) {
+        var p = PROVIDERS[provider] || {};
+        return p.endpoint || '';
+    }
+    function normalizeEndpoint(url, format) {
+        var u = String(url || '').trim();
+        if (!u) return u;
+        if (format === 'anthropic' && /\/(v1\/messages|api\/chat)$/i.test(u)) return u;
+        if (format === 'ollama' && /\/api\/chat$/i.test(u)) return u;
+        if (/\/(v1\/messages|api\/chat)$/i.test(u)) return u;
+        if (!/\/chat\/completions$/i.test(u)) {
+            u = u.replace(/\/+$/, '') + '/chat/completions';
+        }
+        return u;
+    }
+
+    function openModelDialog(editIdx) {
+        if (IS_REMOTE) { showToast(t('manageOnDesktop'), 'error'); return; }
+        var isEdit = typeof editIdx === 'number' && editIdx >= 0 && editIdx < savedConfigs.length;
+        var cfg = isEdit ? savedConfigs[editIdx] : null;
+        var draft = {
+            name: (cfg && cfg.name) || '',
+            provider: (cfg && cfg.provider) || 'openai',
+            model: (cfg && cfg.model) || '',
+            apiFormat: (cfg && cfg.apiFormat) || 'openai',
+            customEndpoint: (cfg && cfg.customEndpoint) || '',
+            customModelId: (cfg && cfg.customModelId) || '',
+            apiKey: (cfg && cfg.apiKey) || '',
+            contextLimit: (cfg && cfg.contextLimit) || 1000000
+        };
+        if (!draft.model) {
+            var first = ((PROVIDERS[draft.provider] || {}).models || [])[0];
+            draft.model = first ? first.id : '';
+        }
+
+        var overlay = document.createElement('div');
+        overlay.className = 'dialog-overlay open';
+        overlay.style.zIndex = '310';
+        var panel = document.createElement('div');
+        panel.className = 'dialog-panel model-dialog';
+        overlay.appendChild(panel);
+        document.body.appendChild(overlay);
+
+        function isCustom() { return providerIsCustom(draft.provider); }
+
+        function providerGridHtml() {
+            return Object.keys(PROVIDERS).map(function(key) {
+                var p = PROVIDERS[key];
+                var sel = key === draft.provider ? ' selected' : '';
+                var logo = (AI_LOGO_SVG && AI_LOGO_SVG[key]) || escapeHtml(p.logoText || '?');
+                return '<button type="button" class="provider-option' + sel + '" data-provider="' + escapeHtml(key) + '">' +
+                    '<span class="provider-logo" style="background:' + (p.logo || '#888') + ';">' + logo + '</span>' +
+                    '<span>' + escapeHtml(providerDisplayName(key) || p.name || key) + '</span></button>';
+            }).join('');
+        }
+
+        function modelOptionsHtml() {
+            var models = ((PROVIDERS[draft.provider] || {}).models || []).slice();
+            if (isCustom()) {
+                var mid = draft.customModelId;
+                return mid ? '<div class="model-option selected" data-model="' + escapeHtml(mid) + '">' +
+                    '<div class="model-option-body"><div class="model-option-name">' + escapeHtml(mid) + '</div></div></div>' : '';
+            }
+            if (draft.model && !models.some(function(m) { return m.id === draft.model; })) {
+                models.push({ id: draft.model, name: draft.model });
+            }
+            return models.map(function(m) {
+                var sel = m.id === draft.model ? ' selected' : '';
+                return '<div class="model-option' + sel + '" data-model="' + escapeHtml(m.id) + '">' +
+                    '<div class="model-option-body"><div class="model-option-name">' + escapeHtml(m.name || m.id) + '</div></div>' +
+                    '<svg class="model-option-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>' +
+                    '</div>';
+            }).join('');
+        }
+
+        function render() {
+            panel.innerHTML =
+                '<div class="model-dialog-head"><h2 class="dialog-title">' +
+                escapeHtml(isEdit ? t('editModel') : t('addModel')) + '</h2></div>' +
+                '<div class="model-dialog-body">' +
+                '<div class="form-group"><div class="form-group-label">' + escapeHtml(t('fieldProvider')) + '</div>' +
+                '<div class="provider-grid" id="mdProviderGrid">' + providerGridHtml() + '</div></div>' +
+                '<div class="form-group"><div class="form-group-label">' + escapeHtml(t('fieldName')) + '</div>' +
+                '<div class="settings-field"><input type="text" id="mdName" class="settings-input" placeholder="' + escapeHtml(t('fieldNameHint') || '') + '" value="' + escapeHtml(draft.name) + '"></div></div>' +
+                (isCustom() ?
+                    '<div class="form-group"><div class="form-group-label">' + escapeHtml(t('fieldEndpoint')) + '</div>' +
+                    '<div class="settings-field"><input type="text" id="mdEndpoint" class="settings-input settings-input-mono" placeholder="https://api.example.com/v1" value="' + escapeHtml(draft.customEndpoint) + '"><div class="settings-field-hint" id="mdEndpointHint"></div></div></div>' +
+                    '<div class="form-group"><div class="form-group-label">' + escapeHtml(t('fieldApiFormat')) + '</div>' +
+                    '<div class="settings-field"><select id="mdApiFormat" class="settings-input">' +
+                    ['openai','anthropic','ollama','custom'].map(function(f) {
+                        return '<option value="' + f + '"' + (draft.apiFormat === f ? ' selected' : '') + '>' + f + '</option>';
+                    }).join('') + '</select></div></div>' +
+                    '<div class="form-group"><div class="form-group-label">' + escapeHtml(t('fieldModelId')) + '</div>' +
+                    '<div class="settings-field"><input type="text" id="mdModelId" class="settings-input settings-input-mono" placeholder="' + escapeHtml(t('fieldModelIdHint') || '') + '" value="' + escapeHtml(draft.customModelId || draft.model) + '"></div></div>'
+                    :
+                    '<div class="form-group"><div class="form-group-label">' + escapeHtml(t('fieldModel')) + '</div>' +
+                    '<div class="model-option-list" id="mdModelList">' + modelOptionsHtml() + '</div></div>') +
+                '<div class="form-group"><div class="form-group-label">' + escapeHtml(t('fieldApiKey')) + '</div>' +
+                '<div class="settings-field"><div class="settings-input-group">' +
+                '<input type="password" id="mdApiKey" class="settings-input settings-input-mono" placeholder="sk-..." value="' + escapeHtml(draft.apiKey) + '" autocomplete="off" spellcheck="false">' +
+                '<button type="button" class="settings-input-affix" id="mdKeyToggle" title="' + escapeHtml(t('showKey')) + '">' +
+                '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"></path><circle cx="12" cy="12" r="3"></circle></svg></button>' +
+                '</div><div class="settings-field-hint">' + escapeHtml(t('fieldApiKeyHint')) + '</div>' +
+                '<div class="settings-field-error" id="mdKeyError"></div></div></div>' +
+                '<div class="form-group"><div class="form-group-label">' + escapeHtml(t('fieldContextLimit')) + '</div>' +
+                '<div class="settings-field"><input type="number" id="mdContextLimit" class="settings-input settings-input-mono" min="1000" value="' + (draft.contextLimit || 1000000) + '">' +
+                '<div class="settings-field-hint">' + escapeHtml(t('fieldContextLimitHint') || '') + '</div></div></div>' +
+                '</div>' +
+                '<div class="model-dialog-foot">' +
+                '<button type="button" class="btn btn-secondary" id="mdTestBtn">' + escapeHtml(t('testConnection')) + '</button>' +
+                '<span class="spacer"></span>' +
+                '<button type="button" class="btn btn-secondary" id="mdCancelBtn">' + escapeHtml(t('cancel')) + '</button>' +
+                '<button type="button" class="btn btn-primary" id="mdSaveBtn">' + escapeHtml(t('save') || '保存') + '</button>' +
+                '</div>';
+
+            // 服务商切换
+            panel.querySelectorAll('[data-provider]').forEach(function(btn) {
+                btn.addEventListener('click', function() {
+                    var key = btn.getAttribute('data-provider');
+                    if (key === draft.provider) return;
+                    draft.provider = key;
+                    draft.apiFormat = (PROVIDERS[key] || {}).apiFormat || 'openai';
+                    var fm = ((PROVIDERS[key] || {}).models || [])[0];
+                    draft.model = fm ? fm.id : '';
+                    draft.customEndpoint = endpointForProvider(key);
+                    render();
+                });
+            });
+            // 模型选择
+            panel.querySelectorAll('[data-model]').forEach(function(opt) {
+                opt.addEventListener('click', function() {
+                    draft.model = opt.getAttribute('data-model');
+                    panel.querySelectorAll('[data-model]').forEach(function(o) { o.classList.remove('selected'); });
+                    opt.classList.add('selected');
+                });
+            });
+            // 文本字段
+            function bind(id, key) {
+                var el = panel.querySelector('#' + id);
+                if (el) el.addEventListener('input', function() { draft[key] = el.value; });
+            }
+            bind('mdName', 'name');
+            bind('mdEndpoint', 'customEndpoint');
+            bind('mdModelId', 'customModelId');
+            bind('mdApiKey', 'apiKey');
+            bind('mdContextLimit', 'contextLimit');
+            var fmtEl = panel.querySelector('#mdApiFormat');
+            if (fmtEl) fmtEl.addEventListener('change', function() { draft.apiFormat = fmtEl.value; });
+            // 显示/隐藏密钥
+            var toggle = panel.querySelector('#mdKeyToggle');
+            var keyInput = panel.querySelector('#mdApiKey');
+            if (toggle && keyInput) toggle.addEventListener('click', function() {
+                keyInput.type = keyInput.type === 'password' ? 'text' : 'password';
+                toggle.title = keyInput.type === 'password' ? t('showKey') : t('hideKey');
+            });
+            // 取消
+            panel.querySelector('#mdCancelBtn').addEventListener('click', close);
+            // 保存
+            panel.querySelector('#mdSaveBtn').addEventListener('click', save);
+            // 测试
+            panel.querySelector('#mdTestBtn').addEventListener('click', testConnection);
+        }
+
+        function collect() {
+            draft.name = (panel.querySelector('#mdName') || {}).value || draft.name;
+            var ep = panel.querySelector('#mdEndpoint'); if (ep) draft.customEndpoint = ep.value;
+            var mid = panel.querySelector('#mdModelId'); if (mid) draft.customModelId = mid.value;
+            var key = panel.querySelector('#mdApiKey'); if (key) draft.apiKey = key.value.trim();
+            var ctx = panel.querySelector('#mdContextLimit'); if (ctx) draft.contextLimit = Number(ctx.value) || 1000000;
+            var fmt = panel.querySelector('#mdApiFormat'); if (fmt) draft.apiFormat = fmt.value;
+            if (isCustom() && !draft.model) draft.model = draft.customModelId;
+            return draft;
+        }
+
+        function setError(msg) {
+            var el = panel.querySelector('#mdKeyError');
+            if (el) { el.textContent = msg || ''; el.style.display = msg ? 'block' : 'none'; }
+        }
+
+        function save() {
+            var d = collect();
+            if (!d.apiKey && !isFreeLike(d)) { setError(t('errKeyRequired')); return; }
+            if (isCustom()) {
+                if (!d.customEndpoint) { setError(t('errEndpointRequired')); return; }
+                if (!/^https?:\/\//i.test(d.customEndpoint)) { setError(t('errEndpointInvalid')); return; }
+                if (!d.customModelId) { setError(t('errModelIdRequired')); return; }
+            }
+            var entry = {
+                id: (cfg && cfg.id) || ('cfg_' + Date.now() + '_' + Math.floor(Math.random()*1000)),
+                name: d.name,
+                provider: d.provider,
+                model: d.model,
+                apiFormat: d.apiFormat,
+                customEndpoint: normalizeEndpoint(d.customEndpoint, d.apiFormat),
+                customModelId: d.customModelId,
+                apiKey: d.apiKey,
+                contextLimit: Number(d.contextLimit) >= 1000 ? Math.floor(Number(d.contextLimit)) : 1000000
+            };
+            if (isEdit) savedConfigs[editIdx] = entry;
+            else savedConfigs.push(entry);
+            if (activeConfigIndex < 0) activeConfigIndex = 0;
+            saveConfigs();
+            renderModelConfigList();
+            updateAllUI && updateAllUI();
+            close();
+            showToast(t('configSaved'), 'success');
+        }
+
+        function isFreeLike(d) {
+            return String(d.provider).indexOf('free') === 0 || String(d.id || '').indexOf('free_') === 0;
+        }
+
+        async function testConnection() {
+            var d = collect();
+            var btn = panel.querySelector('#mdTestBtn');
+            var oldText = btn.textContent;
+            btn.disabled = true;
+            btn.textContent = t('testing');
+            setError('');
+            try {
+                var endpoint = isCustom()
+                    ? normalizeEndpoint(d.customEndpoint, d.apiFormat)
+                    : endpointForProvider(d.provider);
+                var headers = { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + (d.apiKey || '') };
+                if (d.apiFormat === 'anthropic') { headers['x-api-key'] = d.apiKey || ''; headers['anthropic-version'] = '2023-06-01'; }
+                var body = JSON.stringify({ model: (isCustom() ? d.customModelId : d.model), messages: [{ role: 'user', content: 'hi' }], max_tokens: 8, stream: false });
+                var resp = await aiFetch(endpoint, { method: 'POST', headers: headers, body: body });
+                if (resp.ok) showToast(t('testOk'), 'success');
+                else showToast(t('testFail') + ' (' + resp.status + ')', 'error');
+            } catch (err) {
+                showToast(t('testFail') + ': ' + ((err && err.message) || err), 'error');
+            } finally {
+                btn.disabled = false;
+                btn.textContent = oldText;
+            }
+        }
+
+        function close() {
+            overlay.classList.remove('open');
+            document.removeEventListener('keydown', escHandler);
+            setTimeout(function() { if (overlay.parentNode) overlay.remove(); }, 200);
+        }
+        function escHandler(e) { if (e.key === 'Escape') { e.stopPropagation(); close(); } }
+        overlay.addEventListener('click', function(e) { if (e.target === overlay) close(); });
+        document.addEventListener('keydown', escHandler);
+        render();
+    }
+
+    function deleteModelConfig(idx) {
+        var cfg = savedConfigs[idx];
+        if (!cfg) return;
+        if (isFreeConfig(cfg)) return;
+        customConfirm(t('deleteModelConfirm') || t('deleteModel'), { danger: true }).then(function(ok) {
+            if (!ok) return;
+            savedConfigs.splice(idx, 1);
+            if (activeConfigIndex === idx) activeConfigIndex = savedConfigs.length ? 0 : -1;
+            else if (activeConfigIndex > idx) activeConfigIndex--;
+            saveConfigs();
+            renderModelConfigList();
+            updateAllUI && updateAllUI();
+            showToast(tf('modelDeleted', { name: cfg.name || cfg.model || 'Model' }), 'success');
+        });
+    }
+
     function selectConfig(idx) {
         if (idx === activeConfigIndex) return;
         // 活动结束后的免费模型不可再选（含手机远程端转发的选择请求）
@@ -10535,7 +10845,28 @@
             '</div>' +
             '<div class="config-card-meta">' + escapeHtml(meta) + '</div>' +
             (sub ? '<div class="config-card-sub">' + escapeHtml(sub) + '</div>' : '') +
+            (free ? '' :
+                '<div class="config-card-actions">' +
+                '<button type="button" class="config-card-action" data-edit-config title="' + escapeHtml(t('editModel')) + '">' +
+                '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4H4a2 2 0 00-2 2v14a2 2 0 002 2h14a2 2 0 002-2v-7"></path><path d="M18.5 2.5a2.12 2.12 0 013 3L12 15l-4 1 1-4 9.5-9.5z"></path></svg>' +
+                escapeHtml(t('editModel')) + '</button>' +
+                '<button type="button" class="config-card-action danger" data-delete-config title="' + escapeHtml(t('deleteModel')) + '">' +
+                '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 01-2 2H7a2 2 0 01-2-2V6m3 0V4a2 2 0 012-2h4a2 2 0 012 2v2"></path></svg>' +
+                escapeHtml(t('deleteModel')) + '</button>' +
+                '</div>') +
             '</div>';
+
+        // 编辑/删除按钮：阻止冒泡，避免触发整卡切换
+        var editBtn = card.querySelector('[data-edit-config]');
+        if (editBtn) editBtn.addEventListener('click', function(e) {
+            e.stopPropagation();
+            openModelDialog(idx);
+        });
+        var delBtn = card.querySelector('[data-delete-config]');
+        if (delBtn) delBtn.addEventListener('click', function(e) {
+            e.stopPropagation();
+            deleteModelConfig(idx);
+        });
 
         // 整卡点击即切换；已过期的免费模型提示后拒绝切换
         card.addEventListener('click', function() {
@@ -15771,6 +16102,8 @@
             if (settingsOpen && settingsTab === 'usage') renderUsage();
         });
         if (clearChatBtn) clearChatBtn.addEventListener('click', clearChat);
+        var addModelBtn = document.getElementById('addModelBtn');
+        if (addModelBtn) addModelBtn.addEventListener('click', function() { openModelDialog(-1); });
         var openDesktopSettingsBtn = document.getElementById('openDesktopSettingsBtn');
         if (openDesktopSettingsBtn) openDesktopSettingsBtn.addEventListener('click', function() {
             // 手机远程端只是桌面页面的镜像，管理操作回电脑上做
