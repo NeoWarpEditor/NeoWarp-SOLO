@@ -29,14 +29,16 @@ It is built on top of TurboWarp (scratch-gui), preserving the full Scratch exten
 - **AI Assistant** — Conversational editing of the current project. The AI operates on the project through the `execute_operations` tool: creating / inserting / deleting blocks (with a generated block dictionary and DSL protocol), and managing sprites, costumes, sounds and backdrops.
 - **SOLO mode** — A pure AI programming workspace. The AI can create a blank .sb3 project on its own and build a complete program step by step from your description; the stage pops out into its own window so editing and running never get in each other's way.
 - **Extension Editor** — Write TurboWarp extensions (JavaScript) with AI in a Monaco editor, with live preview and load-to-debug support.
-- **Multi-model config** — Connect via OpenAI-compatible endpoints (custom endpoints such as DeepSeek, SiliconFlow, Groq…), Anthropic, or Ollama, with configurable thinking level and context limit. Configs sync in real time across the AI Assistant, SOLO, the Extension Editor and Desktop Settings; API keys are stored locally only.
+- **Multi-model config** — Connect via OpenAI-compatible endpoints (custom endpoints such as DeepSeek, SiliconFlow, Groq…), Anthropic, or Ollama, with configurable thinking level and context limit. Add / edit / delete models and test the connection right in SOLO's settings panel — no need to jump to another window. Configs sync in real time across the AI Assistant, SOLO and the Extension Editor; API keys are stored locally only.
+- **AI image editing assistant** — Call tools in conversation to edit and generate images, with streaming tool calls.
+- **Block preview** — Preview block rendering in the Extension Editor, and let the AI make targeted edits to specific blocks.
 
 ### 🧩 Project toolbox
 
 - **Packager** — Integrated TurboWarp Packager to bundle projects into standalone HTML / zip files for direct distribution.
 - **Project Analysis** — Scans project structure and assets, generating an analysis report.
 - **Image editor, task manager, todo list** — companion utilities.
-- **40+ window features**: migration assistant, onboarding, desktop settings, about / privacy / contact pages, recent projects, update checker, and more.
+- **40+ window features**: migration assistant, onboarding, about / privacy / contact pages, recent projects, update checker, and more.
 
 ### 🌐 Collaboration & sharing
 
@@ -64,7 +66,7 @@ Grab the installer for your platform from the [Releases](https://github.com/Shiy
 ## Getting started
 
 1. Launch NeoWarp SOLO and complete the onboarding;
-2. Add your AI model configuration (endpoint + API key) in Desktop Settings or the AI Assistant;
+2. Open the settings panel's **Models** tab and click **Add Model** to enter an endpoint and API key (use **Test Connection** to verify);
 3. Open an `.sb3` project, or use SOLO mode and describe what you want so the AI builds it from scratch;
 4. Chat with the AI in natural language, refine the project step by step, and run it on the stage anytime;
 5. When you are happy, export and share with the Packager.
