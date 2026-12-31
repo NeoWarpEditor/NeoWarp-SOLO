@@ -1,9 +1,9 @@
-name: Release
+name: Release (Signed)
 
+# 上游签名发布流程（需要 SignPath / Apple 签名密钥，仅在配置齐全时手动运行）。
+# v* 标签的构建与 GitHub Release 发布由 Build Installers 工作流负责。
 on:
-  push:
-    tags:
-    - 'v*'
+  workflow_dispatch:
 
 permissions:
   # required to modify releases
@@ -45,9 +45,9 @@ jobs:
           dist/*.AppImage
     - name: Upload artifacts to tag
       run: |
-        node scripts/upload-to-github-releases.mjs NeoWarpEditor NeoWarp "dist/*.deb"
-        node scripts/upload-to-github-releases.mjs NeoWarpEditor NeoWarp "dist/*.tar.gz"
-        node scripts/upload-to-github-releases.mjs NeoWarpEditor NeoWarp "dist/*.AppImage"
+        node scripts/upload-to-github-releases.mjs NeoWarpEditor NeoWarp-SOLO "dist/*.deb"
+        node scripts/upload-to-github-releases.mjs NeoWarpEditor NeoWarp-SOLO "dist/*.tar.gz"
+        node scripts/upload-to-github-releases.mjs NeoWarpEditor NeoWarp-SOLO "dist/*.AppImage"
       env:
         GH_TOKEN: "${{ github.token }}"
 
@@ -103,7 +103,7 @@ jobs:
         path: dist/*.dmg
     - name: Upload artifacts to tag
       run: |
-        node scripts/upload-to-github-releases.mjs NeoWarpEditor NeoWarp "dist/*.dmg"
+        node scripts/upload-to-github-releases.mjs NeoWarpEditor NeoWarp-SOLO "dist/*.dmg"
       env:
         GH_TOKEN: "${{ github.token }}"
 
@@ -197,6 +197,6 @@ jobs:
     - name: Upload signed artifacts to tag
       working-directory: D:\repo
       run: |
-        node scripts/upload-to-github-releases.mjs NeoWarpEditor NeoWarp "dist/*.exe"
+        node scripts/upload-to-github-releases.mjs NeoWarpEditor NeoWarp-SOLO "dist/*.exe"
       env:
         GH_TOKEN: "${{ github.token }}"
