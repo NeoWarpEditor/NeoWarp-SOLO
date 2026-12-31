@@ -42,7 +42,7 @@
     "file-loader": "^6.2.0",
     "monaco-editor": "^0.56.0",
     "patch-package": "^8.0.1",
-    "postcss": "^8.4.13",
+    "postcss": "^8.5.35",
     "postcss-import": "^14.0.0",
     "postcss-loader": "^8.2.1",
     "postcss-simple-vars": "^6.0.3",
