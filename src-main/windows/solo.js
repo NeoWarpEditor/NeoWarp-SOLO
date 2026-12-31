@@ -1239,11 +1239,86 @@ class SoloWindow extends AIAssistantWindow {
     return 'solo';
   }
 
+  getWindowOptions () {
+    const options = super.getWindowOptions();
+    // 独立软件采用自绘标题栏 + 系统窗口控制按钮（仅 Windows），与暗色界面融为一体
+    if (process.platform === 'win32') {
+      options.titleBarStyle = 'hidden';
+      options.titleBarOverlay = {
+        color: '#18181a',
+        symbolColor: '#cfcfd4',
+        height: 36
+      };
+    }
+    options.minWidth = 960;
+    options.minHeight = 640;
+    return options;
+  }
+
   getDimensions () {
     return {
-      width: 1200,
-      height: 760
+      width: 1280,
+      height: 800
     };
+  }
+
+  getBackgroundColor () {
+    return '#141416';
+  }
+
+  /**
+   * 独立软件里屏蔽通用窗口的 Ctrl+N（原本会新开 Scratch 编辑器窗口），
+   * 改为通知 SOLO 页面新建对话任务。
+   * @param {Electron.Event} event
+   * @param {Electron.Input} input
+   */
+  handleInput (event, input) {
+    if (!input.isAutoRepeat && !input.isComposing && input.type === 'keyDown' && !input.meta &&
+        input.control && !input.alt && !input.shift && String(input.key).toLowerCase() === 'n') {
+      event.preventDefault();
+      try {
+        this.window.webContents.send('solo-shortcut-new-chat');
+      } catch (e) {
+        // Window might be closing
+      }
+      return;
+    }
+    super.handleInput(event, input);
+  }
+
+  /**
+   * 通过命令行 / 文件关联 / 第二实例传入工程文件时，直接挂载到 SOLO 工作区。
+   * 支持 .sb3 / .np1 / .js；只读的 .viewsb3 会被 adoptProject 拒绝并给出提示。
+   * @param {string} filePath
+   * @returns {Promise<void>}
+   */
+  async openFileFromExternal (filePath) {
+    const ext = path.extname(filePath).toLowerCase();
+    if (ext === '.js') {
+      await this.adoptProject(filePath, 'js').catch((error) => this.showOpenFileError(error));
+      return;
+    }
+    if (ext === '.sb3' || ext === '.np1') {
+      await this.adoptProject(filePath, 'sb3').catch((error) => this.showOpenFileError(error));
+    }
+  }
+
+  /**
+   * @param {unknown} error
+   */
+  showOpenFileError (error) {
+    if (!this.window || this.window.isDestroyed()) return;
+    try {
+      dialog.showMessageBox(this.window, {
+        type: 'warning',
+        title: 'NeoWarp SOLO',
+        message: '无法打开该工程文件',
+        detail: String((error && error.message) || error),
+        noLink: true
+      }).catch(() => {});
+    } catch (e) {
+      // Window might be closing
+    }
   }
 
   isPopup () {

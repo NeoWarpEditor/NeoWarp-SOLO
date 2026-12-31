@@ -8,12 +8,7 @@ if (!process.mas && !app.requestSingleInstanceLock()) {
 
 const path = require('path');
 const AbstractWindow = require('./windows/abstract');
-const EditorWindow = require('./windows/editor');
-const HomeWindow = require('./windows/home');
-const ExtensionEditorWindow = require('./windows/extension-editor');
-const OnboardingWindow = require('./windows/onboarding');
-const ImageEditorWindow = require('./windows/image-editor');
-const {checkForUpdatesOnStartup} = require('./update-checker');
+const SoloWindow = require('./windows/solo');
 const {tranlateOrNull} = require('./l10n');
 const migrate = require('./migrate');
 const settings = require('./settings');
@@ -213,7 +208,7 @@ app.on('window-all-closed', () => {
 // macOS
 app.on('activate', () => {
   if (app.isReady() && !isMigrating && AbstractWindow.getAllWindows().length === 0) {
-    HomeWindow.show();
+    SoloWindow.show();
   }
 });
 
@@ -262,37 +257,22 @@ let isMigrating = true;
 let migratePromise = null;
 
 /**
- * 按文件类型分流：本地 .js 文件交给扩展项目编辑器，其余交给 Scratch 编辑器。
- * @param {string[]} files
- * @param {boolean} fullscreen
- * @param {string|null} workingDirectory
- */
-const openFilesByType = (files, fullscreen, workingDirectory) => {
-  const isLocalJsFile = (file) =>
-    !/^[a-z][a-z0-9+.-]*:\/\//i.test(file) && path.extname(file).toLowerCase() === '.js';
-  const jsFiles = files.filter(isLocalJsFile);
-  const projectFiles = files.filter((file) => !isLocalJsFile(file));
-
-  for (const jsFile of jsFiles) {
-    ExtensionEditorWindow.openFile(path.resolve(workingDirectory || '', jsFile));
-  }
-  if (projectFiles.length) {
-    EditorWindow.openFiles(projectFiles, fullscreen, workingDirectory);
-  }
-};
-
-/**
- * Startup behavior: show the home page when the app is launched on its own;
- * open the Scratch editor directly when launched with project files.
+ * NeoWarp SOLO 独立软件：所有启动路径都只打开唯一的 SOLO 窗口。
+ * 命令行 / 文件关联传入的工程文件直接挂载到 SOLO 工作区。
  * @param {string[]} files
  * @param {boolean} fullscreen
  * @param {string|null} workingDirectory
  */
 const openStartupTargets = (files, fullscreen, workingDirectory) => {
-  if (files.length === 0) {
-    HomeWindow.show();
-  } else {
-    openFilesByType(files, fullscreen, workingDirectory);
+  const solo = SoloWindow.show();
+  if (files.length) {
+    const localFiles = files.filter((file) => !/^[a-z][a-z0-9+.-]*:\/\//i.test(file));
+    if (localFiles.length) {
+      const filePath = path.resolve(workingDirectory || '', localFiles[0]);
+      solo.openFileFromExternal(filePath).catch((error) => {
+        console.error('Failed to open project file:', error);
+      });
+    }
   }
 };
 
@@ -313,12 +293,6 @@ app.whenReady().then(() => {
       app.quit();
       return false;
     }
-
-    // 引导页（语言 / 深浅色 / API Key）：新安装与升级到当前版本的用户首次打开时展示。
-    // 期间保持 isMigrating=true，避免 window-all-closed 提前退出应用。
-    if (OnboardingWindow.shouldShowOnboarding()) {
-      return OnboardingWindow.run().then(() => true);
-    }
     return true;
   }).then((proceed) => {
     // migrate() 决定退出时跳过后续启动逻辑（app.quit 已发出）
@@ -334,29 +308,9 @@ app.whenReady().then(() => {
       ...commandLineOptions.files
     ], commandLineOptions.fullscreen, process.cwd());
 
-    // 上次异常退出（断电 / 进程被杀）时图片编辑器还有未保存的项目：
-    // 这次启动直接把图片编辑器连同中断时的项目一起恢复打开
-    if (ImageEditorWindow.hasPendingRecovery()) {
-      ImageEditorWindow.show();
-    }
     if (AbstractWindow.getAllWindows().length === 0) {
       // No windows were successfully opened. Let's just quit.
       app.quit();
     }
-
-    checkForUpdatesOnStartup()
-      .catch((error) => {
-        // We don't want to show a full error message when updates couldn't be fetched.
-        // The website might be down, the internet might be broken, might be a school
-        // network that blocks turbowarp.org, etc.
-        console.error('Error checking for updates:', error);
-      });
-
-    // 默认文件关联初始化（仅执行一次，不阻塞启动）：
-    // 自动关联 sb3/viewsb3/np1/npnp，清理旧版遗留的 .js 自动关联
-    require('./file-associations').applyDefaultAssociations()
-      .catch((error) => {
-        console.error('Failed to apply default file associations:', error);
-      });
   });
 });

@@ -1,278 +1,205 @@
-[中文](README.md) | [English](README_en.md)
-
 <div align="center">
 
-<img src="art/icon.png" width="140" alt="NeoWarp Logo"/>
+<img src="art/icon.png" width="128" alt="NeoWarp SOLO 图标" />
 
-# NeoWarp
+# NeoWarp SOLO
 
-**基于 [TurboWarp Desktop](https://github.com/TurboWarp/desktop) 二次开发的全功能 Scratch 编辑器**
+**面向 Scratch 工程与 JavaScript 扩展的纯 AI 创作工作台**
 
-在保留 TurboWarp 高性能编译器与扩展生态的基础上，加入了 AI 编程助手、多人协作、手机编程、多设备接续、全套效率工具，以及更现代的视觉体验。
+[![Version](https://img.shields.io/badge/version-1.0.0-blue.svg)](https://github.com/NeoWarpEditor/NeoWarp-SOLO/releases)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+[![Electron](https://img.shields.io/badge/Electron-41-47848F?logo=electron&logoColor=white)](https://www.electronjs.org/)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-brightgreen)
 
-![License](https://img.shields.io/badge/License-GPL--3.0-blue)
-![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
-![Electron](https://img.shields.io/badge/Electron-41-47848F)
-![Based on](https://img.shields.io/badge/Based%20on-TurboWarp%20Desktop-ff4c4c)
+[简体中文](./README.md) · [English](./README_en.md)
 
 </div>
 
 ---
 
-## 项目简介
+## 简介
 
-**NeoWarp** 是一个使用 Electron 构建的离线 Scratch 3 编辑器，基于 [TurboWarp/desktop](https://github.com/TurboWarp/desktop) 二次开发。
-它完整继承了 TurboWarp 的 JS / Wasm 编译器、海量扩展、Addon 插件、Packager 打包器、深色模式等核心能力，并在此之上针对 **AI 辅助创作**、**多人协作**、**工作流** 与 **视觉体验** 进行了大量增强与定制。
+**NeoWarp SOLO** 是 NeoWarp 系列的纯 AI 独立版本：启动后只打开一个对话工作台，没有传统积木编辑器界面。你直接用自然语言描述需求，AI 读取工程上下文、编写与修改积木脚本或 JavaScript 源码，并在独立弹出的舞台窗口中运行验证结果。
 
-适用于：
+- **Scratch 工程（`.sb3` / `.np1`）**：由后台隐藏的 TurboWarp 编辑器与 VM 提供支持，AI 通过结构化积木 DSL 直接读写脚本、角色、造型、声音、变量、列表与扩展。
+- **JavaScript 扩展（`.js`）**：AI 直接读写扩展源码，支持整文件重写与局部替换，写入前自动进行语法检查。
+- **独立舞台窗口**：把舞台弹出为独立窗口运行，支持绿旗 / 暂停 / 停止、变量与列表监视器（正常 / 大字 / 滑杆）与询问输入框，对话与运行互不干扰。
 
-- 需要离线编写、运行 Scratch 项目的用户
-- 希望用 AI 辅助编写和修改积木脚本的创作者
-- 需要多设备、多人协同创作的小团队与课堂
-- 需要在手机与电脑之间快速接续项目、把作品发到手机试玩的用户
-- 对编辑器视觉与交互有更高要求的使用者
+项目基于 TurboWarp（scratch-gui）与 NeoWarp 桌面底座构建，遵循 GPL-3.0 协议。
 
----
+## 功能特性
 
-## 功能总览
+### AI 对话工作台
 
-### AI 助手（NeoWarp AI）
+- **任务式侧栏** —— 新建任务（`Ctrl+N`）、搜索任务、按「任务 / 工程 / 扩展」筛选；每个任务独立保存对话记录并关联对应工程，切换任务时自动恢复工程状态。
+- **场景模板** —— 游戏创作、动画故事、交互工具、JS 扩展、性能优化、调试修复等分类，以及对应的快捷提示词。
+- **模型配置** —— 内置 OpenAI、DeepSeek、智谱 GLM、Kimi（Moonshot）、Google Gemini、华为盘古、通义千问、Anthropic、Ollama 与自定义渠道，支持 OpenAI / Anthropic / Ollama 三种 API 格式、自定义上下文上限与思考强度。在 SOLO 设置面板的「模型」页即可添加 / 编辑 / 删除模型并测试连接，也可从面板打开完整的桌面设置窗口管理模型。
+- **工作流** —— 通过输入框的「/」或模式胶囊选择 Plan（先生成计划文档，确认后逐项执行）、Spec（生成 spec / tasks / checklist 三份文档后执行）、Goal（设定完成条件，每轮自动评估并续跑直到达成）三种工作流，可指定文档保存目录。
+- **对话体验** —— 流式输出、思维链展示、工具调用卡片、待办清单卡片（`plan_todos` / `update_todo`）、澄清提问卡片（`ask_user`）、上下文用量显示与超限自动压缩、Token 使用统计（今日 / 近 7 天 / 近 30 天图表与按模型统计）。
+- **数据导出** —— 在设置「数据」页选择近期对话导出为 JSONL（含元信息、消息与工具调用结果）。
+- **附件** —— 通过输入框「+」菜单添加 `.md` / `.txt` / `.pdf` / `.csv` 文件与图片（图片附件需要所选模型支持视觉）。
+- **个性化** —— 左下角头像与昵称可在本地自定义（昵称首字或上传图片），界面支持中文 / 英文。
 
-通过独立窗口与编辑器深度联动的 AI 编程助手：
+### Scratch 工程编辑（`.sb3` / `.np1`）
 
-- **51 个内置工具**：读取项目结构、增删改积木脚本、管理造型 / 声音 / 变量 / 列表、安装与热加载自定义扩展、点击绿旗运行、读取运行状态、舞台截图（含变量 / 列表显示框与询问输入框的完整截屏）、调整变量 / 列表显示框位置、设置变量显示方式（正常 / 大字 / 滑杆）、联网搜索等
-- **自研积木 DSL**：AI 以 `opcode 参数` 的文本形式精确描述积木脚本，经编辑器 opcode schema 校验后才应用到工作区，支持新增、插入、整体替换脚本、把已有积木包进循环、修改输入与下拉框、删除等增量操作，修改精确落到具体积木。一批操作全部校验通过后才应用，每次改动都附带脚本修改前后的对比，新脚本自动摆放在积木区的空白处
-- **工程快照**：AI 在每一轮都能看到整个工程的最新状态，形式与它编写积木时使用的 DSL 相同，每块积木带有可以直接引用的编号；快照有体积上限，很大的工程只给出概要
-- **一键撤销 AI 修改**：AI 的每次改动按积木脚本 / 变量 / 角色属性等单元记账，撤销时只回退 AI 改过的部分，你自己之后手动改的内容原样保留
-- **多模态支持**：可将舞台截图（普通截屏或带变量 / 列表显示框、滑杆与提问输入框的完整截屏）发给模型"看到"运行效果，支持图片与 `.md` / `.txt` / `.pdf` / `.csv` 文件附件
-- **内置联网搜索**：DuckDuckGo / Bing / Wikipedia 多源聚合
-- **从 URL 添加素材**：直接通过图片 URL 添加造型与精灵
-- **待办联动**：复杂任务自动拆解为步骤卡片，执行进度实时更新
-- 多会话管理、思维链展示、流式输出、JSON 一键应用、用量与上下文构成统计、思考强度调节
+- **积木 DSL** —— AI 通过 `execute_operations` 工具操作工程，脚本以 `opcode 参数` 的文本 DSL 描述，积木词典由编辑器操作码 schema 自动生成，避免与执行器漂移。
+- **增量操作** —— 支持新增脚本、向已有脚本插入积木、修改输入 / 下拉框、替换脚本、包裹积木、删除积木 / 脚本、复制脚本、增删注释等；整批操作全部校验通过才会应用，支持 `dryRun` 预检查，应用后返回脚本前后对比。
+- **完整工程能力** —— 增删改角色与属性、切换造型 / 背景、通过 SVG 直接绘制并导入造型或背景、从 URL 添加素材；创建 / 读取 / 修改变量与列表；搜索、安装扩展与运行时开发自定义扩展；读取扩展积木词典。
+- **运行与验证** —— 运行 / 停止工程、读取运行时状态（变量、列表、角色位置、计时器、询问回答等）、截取舞台画面（含变量监视器与询问输入框覆盖层），并可将截图交给支持视觉的模型查看效果。
+- **安全写回** —— 修改写回原文件时保持原格式（`.sb3` 或 `.np1`）；首次覆盖前在同目录留下 `<文件名>.bak` 备份；存在未保存修改时关闭窗口会提示；工程加载失败时拒绝保存，避免用空工程覆盖源文件。
+- **新建工程** —— 未选择工程时可直接描述需求，AI 会判断类型并在桌面创建新的 `.sb3` 或 `.js` 工程后继续编辑。
 
-### NeoWarp SOLO
+### JavaScript 扩展（`.js`）
 
-一个"纯 AI"工作台，没有传统编辑器界面：
+- AI 通过 `read_js_file`、`edit_js_file`、`write_js_file` 读取与修改扩展源码：`edit_js_file` 只替换指定的一段原文，适合小幅改动；`write_js_file` 用于首稿或整体重写。
+- 每次写入前进行语法检查，写入即落盘保存。
+- 未选择工程时也可以让 AI 直接在桌面新建 `.js` 扩展文件并生成骨架。
 
-- 直接对 `.sb3`、`.np1` 或 JavaScript 扩展项目下达 AI 指令，由后台隐藏编辑器提供 VM 与工具支持
-- 独立舞台弹窗：绿旗 / 暂停 / 停止控制、变量监视器（正常 / 大字 / 滑杆）、项目"询问并等待"问答框
-- 点击保存后修改写回原文件：按原文件的格式保存，第一次覆盖之前在同目录留一份 `.bak` 备份；有未保存的修改时关闭窗口会提示；工程文件加载失败时不会保存，避免覆盖原文件
-- JS 项目支持局部修改：只替换指定的一段代码，其余内容保持不变，写入前检查语法
+### 撤销 AI 修改
 
-### 多人协作
+- 每次对话的 AI 改动都会单独记账，点击「撤销 AI 更改」只回退本次对话中 AI 做过的修改；你在之后手动改过的部分会原样保留。
+- Scratch 工程按积木脚本 / 变量 / 角色属性等单元回退；JavaScript 工程通过写盘日志回退。
 
-- **发起 / 加入**：一端作为主机开启房间（默认端口 8080，需设置房间密码），其他设备输入地址加入，也可**自动扫描发现**同一局域网内的房间
-- **权限控制**：主机可为访客配置"添加扩展 / 删除扩展 / 删除精灵"等权限
-- **实时聊天**：内置 iOS 风格聊天区，协作沟通无需离开编辑器
-- **项目实时同步**：任何一端的修改即时同步给所有人
-- **稳定连接**：PBKDF2 挑战-响应认证（密码不经过网络传输，每次握手使用一次性随机数）、心跳检测、认证超时与超大帧防护
+### 独立舞台窗口
 
-> 协作通信使用局域网 `ws://`，没有传输层加密。认证保证密码不出本机、抓到的握手无法重放，但录下握手的人仍可按 PBKDF2 成本离线猜测弱口令；请使用长随机密码，并仅在可信局域网内使用。
+- 从侧栏「舞台预览」或舞台预览区弹出独立窗口，按舞台画面尺寸自动调整窗口比例。
+- 提供绿旗 / 暂停 / 停止控制，渲染变量监视器（正常 / 大字 / 滑杆）与列表监视器，并支持工程中的「询问并等待」输入框与回答回传。
 
-### 手机编程
+### 扩展与本地素材
 
-- **扫码即连**：AI 助手一键生成二维码，手机扫码后在浏览器中获得与桌面**完全一致**的 AI 聊天界面
-- **桌面为唯一数据源**：手机端的对话、流式输出与命令执行全部实时同步回桌面编辑器，躺着也能给项目下发积木指令
-- **手机预览**：通过局域网（默认端口 8601）将当前项目导出为独立播放器，手机扫码即可试玩运行效果
+- **扩展生态** —— 继承 TurboWarp 的扩展体系，AI 可搜索并安装扩展、为当前工程加载扩展、读取扩展积木词典，也可在运行时开发并加载自定义 JavaScript 扩展；AI 只能删除自己添加的扩展。
+- **Expands 本地扩展目录（`nw-expands://`）** —— 打包版会扫描可执行文件同级的 `Expands/` 目录，以及用户数据目录下的 `Expands/` 目录，将本地扩展展示到扩展库中。
 
-### 多设备协同（接续）
+### 手机远程
 
-- **手机 → 电脑**：主页「多设备协同」面板展示二维码，手机版 NeoWarp 扫码后即可把 `.sb3` 项目或扩展 `.js` 传到电脑；桌面确认后保存到「下载/NeoWarp Handoff」，并自动用对应编辑器打开
-- **电脑 → 手机**：编辑器「更多 → 接续」或扩展编辑器的「接续」按钮，会先保存当前项目 / 扩展，再生成二维码供手机下载
-- **二维码即会话**：界面只展示二维码、不出现 URL；令牌与发起设备绑定，10 分钟过期，关闭面板立即失效，其他设备即使拿到令牌也无法接管
-- **双向确认**：手机上传需要桌面端明确同意，拒绝后该设备 60 秒内不能重复请求；手机首次下载同样需要桌面确认
-- **稳传大文件**：仅接受局域网私网来源，上传 / 下载均支持断点续传，可选 SHA-256 完整性校验，校验不通过的文件不会落盘
-
-### 主页（Home）
-
-应用启动页与调度中心：
-
-- 快速操作：NeoWarp SOLO、新建项目 / 新建扩展、打开文件、图像编辑器、发起 / 加入协作、多设备协同
-- 最近项目列表、时段问候语
-- 可在桌面设置中自定义主页 Logo、文字与背景图
-
-### 扩展编辑器
-
-面向扩展开发者的内置 IDE：
-
-- 基于 **Monaco**（VS Code 同款内核）的多标签 JavaScript 编辑器，内置 NeoWarp 扩展模板
-- 一键"添加到项目"（注入到任意打开的编辑器窗口）或存入"我的扩展"库
-- 右侧 **AI 面板**可弹出 / 停靠，帮你编写和调试 TurboWarp 扩展；支持「允许 AI 直接改代码」开关与局部替换，修改自动写入编辑器，可随时 Ctrl+Z 撤销
-- **积木预览**：解析扩展 `getInfo()` 中的积木定义，以真实积木外观在侧栏渲染，可弹出独立窗口，改完代码一键刷新
-
-### 图像编辑器
-
-独立的图片编辑窗口，一款 Photoshop 风格的分层图像编辑器：菜单栏 + 工具选项栏 + 状态栏三段式布局，左侧 14 种工具（移动 / 矩形选框 / 套索 / 魔棒 / 裁剪 / 吸管 / 画笔 / 橡皮擦 / 油漆桶 / 渐变 / 文字 / 形状 / 缩放 / 抓手），右侧为颜色、图层、历史记录、调整、滤镜、属性面板。
-
-- **图层**：栅格 / 形状 / 文字 / 调整图层，16 种混合模式、不透明度、可见性与锁定、缩略图、双击重命名，以及新建 / 复制 / 删除 / 栅格化 / 合并向下 / 排列
-- **调整与滤镜**：非破坏性调整（亮度 / 对比度 / 饱和度 / 色相 / 模糊 / 去色 / 棕褐 / 反相）与滤镜预设；破坏性滤镜（高斯模糊 / 锐化 / 马赛克 / 杂色 / 浮雕 / 查找边缘 / 阈值 / 色调分离 / 棕褐 / 黑白）
-- **选区**：矩形选框、套索、魔棒，支持加选 / 减选 / 反选 / 羽化与蚂蚁线动画
-- **变换与图像**：自由变换（缩放 / 旋转）、图像大小、画布大小（九宫格定位）、旋转 90°/180°、水平 / 垂直翻转、裁剪到选区、拼合图像
-- **颜色**：HSV 取色器 + HEX / RGB 输入 + 色板，前景 / 背景色与快速交换
-- **历史记录**：带步骤名的可撤销 / 重做历史，可点击任意步骤回退
-- **导出到 Scratch 项目**：当有 Scratch 项目打开时，菜单栏出现「导出到 Scratch 项目」入口，可选择某个已打开项目里的角色，把当前图片导入为其造型，或直接导入为新角色
-- 打开与导出 PNG / JPG / WebP；桌面版经系统文件对话框，网页版经文件系统 API / 下载
-- **AI 图片编辑助手**：用自然语言直接改图，内置 19 个编辑工具（图层增删 / 排序 / 属性、形状与文字、笔迹绘制、区域擦除 / 填充、颜色与滤镜、裁剪、撤销重做、拼合图像等），支持流式对话与工具调用；面板顶部可直接切换模型，与 AI 助手共用模型配置
-
-### 效率工具窗口
-
-- **待办清单**：轻量待办事项，支持到点系统通知提醒
-- **项目分析**：积木分类占比环形图、复杂度 / 代码质量 / 健康度评估，可导出为图片
-- **任务管理器**：系统 CPU / 内存实时曲线，以及每个精灵的 CPU 占用排行
-- **独立舞台（Detached Stage）**：将舞台弹出为独立窗口（2x 缩放、输入回传），适合双屏演示与调试
-- **数据预览**：以独立小窗口预览项目产生的 `data:` URL 内容
-
-### 编辑器视觉与个性化（对上游的深度定制）
-
-- **积木圆角半径可调**，运行时即时生效；扩展勾选框改为圆形
-- **代码区 / 舞台区自定义背景图**
-- **全屏舞台增强**：全屏时顶部菜单栏保持可用，绿旗 / 暂停 / 停止 / 退出全屏按钮竖排在舞台左上方外侧，不再遮挡舞台
-- **"无限画布绘制"**选项（解除画图编辑器画布尺寸限制）
-- 素材库支持**固定（置顶）**与右键菜单
-- **从 URL 添加精灵 / 造型**（支持本地路径、全角标点自动纠正、魔数格式识别）
-- 画图编辑器增强：**智能对齐参考线**、箭头 / 双箭头 / 心形 / 梯形 / 三角形等新形状工具、圆角矩形圆角与曲率可调
-- 全套 **"液态玻璃" UI**：主页、AI 助手、待办清单、任务管理器等界面采用毛玻璃质感与过渡动画
-
-### AI 模型支持
-
-- 支持 **OpenAI / Anthropic / Ollama / 自定义** API 格式，预设并识别 DeepSeek、智谱 GLM、Kimi、Google Gemini、通义千问、华为盘古、SenseNova、MiniMax、腾讯混元、NVIDIA、阶跃 StepFun 等品牌；模型选择器按渠道分组并显示品牌标识
-- API Key 仅保存在本地 `tw_config.json`，AI 请求经主进程代理转发，不经过第三方服务器
-- AI 助手 / SOLO / 扩展编辑器 / 图片编辑器**共享同一套模型配置**，在桌面设置中统一管理；图片编辑器还可在面板内直接切换
-
-### 兼容与生态
-
-- 完整保留 TurboWarp：**JS / Wasm 编译器**、深色模式、**Addon 插件系统**、**Packager 打包器**（离线内置，可打包 HTML / ZIP / EXE 等）、全部官方扩展
-- 扩展文档、素材库、打包器全部**本地化**，离线可用
-- **NeoWarp Expands 本地扩展库**：放在 `Expands/` 目录下的自定义扩展通过 `nw-expands://` 协议加载，出现在扩展库的"NeoWarp"标签页（附带 Punycode 转换扩展示例）
+- 侧栏「手机远程」生成二维码，同一局域网内的手机扫码即可在浏览器中打开与桌面一致的 SOLO 对话界面，实时查看流式输出与任务状态并远程发起操作。
+- 二维码 URL 只携带短时效的一次性配对码，扫码后兑换为 `HttpOnly` + `SameSite=Strict` 会话 Cookie，不进入浏览器历史与页面脚本；所有路由校验局域网来源 IP，命令通道采用白名单与限流，并可在二维码面板设置最大连接数。
+- 桌面端是唯一事实源：模型调用、工具执行与会话存储只发生在桌面，手机端仅负责显示与发送受控操作；通信为局域网 HTTP，请仅在可信网络中使用。
 
 ### 桌面集成
 
-- 每日更新检查（GitHub Releases，可关闭）
-- **Discord Rich Presence**：向 Discord 展示当前项目名与创作时长
-- 最近项目记录（可在主页一键打开）
-- 桌面设置：浅色 / 深色 / 跟随系统主题、摄像头与麦克风选择、硬件加速、后台节流、绕过 CORS、拼写检查等
+- 单实例运行；Windows 使用自绘标题栏与系统窗口控制按钮，界面固定深色主题。
+- 所有启动路径（冷启动、文件关联、命令行参数、第二实例）都只打开 SOLO 窗口，并通过命令行 / 系统「打开方式」传入的 `.sb3`、`.np1`、`.js` 文件直接挂载到工作区。
+- macOS 保留基础应用菜单（关于、隐藏、退出、编辑、窗口）。
 
----
+## 下载安装
 
-## 文件格式
+前往 [Releases](https://github.com/NeoWarpEditor/NeoWarp-SOLO/releases) 页面下载最新版本（当前为 **v1.0.0**）：
 
-原生支持打开 / 关联以下格式：
-
-| 扩展名 | 说明 |
+| 平台 | 格式 |
 | --- | --- |
-| `.np1` | NeoWarp 项目（未压缩，**默认保存格式**） |
-| `.npnp` | NeoWarp 加密项目（AES-256-GCM + PBKDF2 密码加密） |
-| `.viewsb3` | NeoWarp 只读项目（免密封装加密，仅供舞台展示；应用自动解密，不用于防止逆向提取） |
-| `.sb3` | Scratch 3 Project |
-| `.js` | NeoWarp 扩展（由扩展编辑器打开） |
+| Windows | NSIS 安装包 / 免安装便携版（x64） |
+| macOS | 通用（Universal）DMG |
+| Linux | `deb` / `AppImage` / `tar.gz` |
 
----
+## 快速上手
 
-## 架构与安全
-
-- 编辑器、主页、AI 助手、协作、SOLO 等 **20 余种窗口**全部通过 `tw-*` 自定义协议加载，与主进程解耦；本地素材库（`tw-library`）与扩展画廊（`tw-extensions`）以 Brotli 压缩内置，离线可用
-- 全进程启用 **Electron 沙箱**，禁用 webview，剪贴板 / 通知等敏感权限逐窗口审批
-- AI 请求经 `tw-ai-proxy` 主进程代理转发（绕过 CORS），密钥不出本机
-- 接续服务（`handoff-server.js`）按需启动在随机端口，仅接受私网来源；令牌常数时间比较、10 分钟过期，认证与接续请求均有限流
-
----
-
-## 下载与安装
-
-请前往项目的 [Releases](https://github.com/NeoWarpEditor/NeoWarp/releases) 页面下载与系统匹配的安装包：
-
-| 平台 | 安装包 |
-| --- | --- |
-| **Windows** | `NeoWarp-Setup-x.y.z-x64.exe`（NSIS 安装版）/ `NeoWarp Portable x.y.z x64.exe`（便携版，解压即用） |
-| **macOS** | `NeoWarp-Setup-x.y.z.dmg`（Universal，支持深色模式） |
-| **Linux** | `NeoWarp-linux-x64-x.y.z.deb` / `.AppImage` / `.tar.gz` |
-
-> 由于本项目是个人二次开发作品，发布渠道与签名策略可能与上游 TurboWarp 不同，请以实际发布的 Releases 为准。
-
----
-
-## 移动端版本
-
-NeoWarp 的移动端客户端：
-
-- **NeoWarp for Android**：[NeoWarpEditor/NeoWarp-for-Android](https://github.com/NeoWarpEditor/NeoWarp-for-Android)
-- **NeoWarp for HarmonyOS**：[NeoWarpEditor/NeoWarp-for-HarmonyOS](https://github.com/NeoWarpEditor/NeoWarp-for-HarmonyOS)
-
----
+1. 启动 NeoWarp SOLO，直接进入对话工作台。
+2. 点击侧栏「模型与工作流」或左下角设置按钮，在「模型」页点击「添加模型」，选择服务商并填入模型与 API Key（自定义端点可填写请求地址与 API 格式），点击「测试连接」验证后保存。
+3. 点击侧栏工程卡或「打开工程」，选择已有的 `.sb3` / `.np1` 工程或 `.js` 扩展；也可以直接点击「新建任务」用自然语言描述需求，由 AI 在桌面创建新工程。
+4. 在对话框中描述要完成的功能，AI 会读取工程上下文并调用工具逐步修改；复杂任务可使用待办清单或 Plan / Spec / Goal 工作流。
+5. 点击「舞台预览」打开独立舞台窗口运行查看效果，Scratch 工程的修改确认无误后点击保存写回原文件（JS 工程写入即保存）。
 
 ## 从源码构建
 
+### 环境要求
+
+- **Node.js** ≥ 22（CI 使用 24）、npm
+- 建议在目标平台打包对应产物（Windows 构建 Windows 安装包，macOS 构建 DMG，Linux 构建 deb / AppImage / tar.gz）
+
+### 步骤
+
 ```bash
-git clone --recursive https://github.com/NeoWarpEditor/NeoWarp.git
-cd NeoWarp
-npm install              # 安装依赖（自动执行 patch-package 应用补丁）
-npm run fetch            # 下载素材库、打包器与扩展资源
-npm run webpack:compile  # 编译渲染进程（开发时可改用 webpack:watch）
-npm run electron:start   # 启动编辑器
-npm run electron:build   # 打包安装程序
+# 1. 安装依赖（postinstall 会自动执行 patch-package）
+npm install
+
+# 2. 拉取运行时资源（素材库文件、打包器、扩展分发文件）
+npm run fetch
+
+# 3. 编译渲染端（开发时可用 npm run webpack:watch 增量编译）
+npm run webpack:compile
+
+# 4. 启动应用
+npm run electron:start
 ```
 
-> 需要 Node.js 与 npm；`docs/screenshots` 为 git 子模块，若克隆时未加 `--recursive`，请补执行 `git submodule update --init`。
+### 打安装包
 
-AI 助手工具链脚本：
+```bash
+npm run electron:build                          # 按当前平台打包
+# 或使用发布自动化脚本，例如：
+node release-automation/build.mjs --windows --x64
+node release-automation/build.mjs --mac --universal
+node release-automation/build.mjs --debian --tarball --appimage --x64
+```
 
-| 命令 | 说明 |
+### 开发脚本
+
+| 脚本 | 说明 |
 | --- | --- |
-| `npm run ai:schema` | 从 scratch-blocks 生成积木 opcode schema 并写入编辑器 |
-| `npm run ai:prompt` | 构建并写入 AI 系统提示词 |
-| `npm run ai:check` | 校验 schema 与系统提示词是否为最新 |
-| `npm run ai:test` | 运行 DSL 往返与校验、积木操作、工程上下文、运行反馈、工具调用顺序、SOLO 的 JS 工具、数据工具、流式重试、上下文压缩和撤销日志的回归测试 |
-
----
+| `npm run fetch` | 下载素材库文件、打包器与扩展分发文件 |
+| `npm run webpack:compile` / `webpack:watch` / `webpack:prod` | 编译渲染端（开发 / 监听 / 生产） |
+| `npm run electron:start` | 以开发模式启动应用 |
+| `npm run ai:schema` | 根据编辑器操作码生成积木词典（`OPCODE_SCHEMA`） |
+| `npm run ai:prompt` | 重新生成并写入 AI 系统提示词 |
+| `npm run ai:check` | 校验积木词典与系统提示词是否为最新 |
+| `npm run ai:test` | 运行 DSL 往返 / 校验、删除积木、AI 操作与上下文、运行时、SOLO JS 局部编辑、数据工具、流式重试、工具循环、上下文压缩、撤销日志、SOLO 舞台流等测试 |
+| `npm run electron:package:dir` | 仅生成未打包的可执行目录 |
+| `npm run electron:build` | 使用 electron-builder 生成当前平台安装包 |
 
 ## 项目结构
 
 ```
-├── src-main/              # Electron 主进程：窗口、协议、协作 / 接续服务器、手机同步、AI 模型配置
-│   └── windows/           # 20+ 种窗口（编辑器、主页、SOLO、AI 助手、协作、扩展编辑器……）
-├── src-preload/           # 各窗口的 contextBridge 预加载脚本
-├── src-renderer/          # 各窗口页面（HTML / CSS / JS）
-├── src-renderer-webpack/  # 内嵌 scratch-gui 编辑器源码（含 AI 工具执行器 desktop-hoc.jsx）
-├── patches/               # patch-package 补丁（scratch-gui / scratch-vm / scratch-blocks / scratch-paint）
-├── Expands/               # NeoWarp 本地扩展库（nw-expands:// 协议提供）
-├── scripts/               # 构建、资源下载与 AI DSL 工具链脚本
-├── docs/                  # 官网、隐私政策与手机版接续协议等文档
-└── release-automation/    # 多平台打包与发布自动化
+├─ src-main/                   # Electron 主进程
+│  ├─ index.js                 # 启动入口：只打开 SOLO 窗口
+│  ├─ windows/solo.js          # SOLO 窗口：工程挂载、保存写回、舞台转发、JS 写盘与撤销
+│  ├─ windows/ai-assistant.js  # AI 对话窗口基类：工具调用、模型配置、手机同步
+│  ├─ windows/solo-stage.js    # 独立舞台窗口
+│  ├─ phone-sync.js            # 手机远程：局域网扫码、Cookie 鉴权、SSE 与命令通道
+│  ├─ ai-model-configs.js      # 模型配置统一存储（tw_config.json）
+│  ├─ neowarp-expands.js       # Expands 本地扩展目录与 nw-expands:// 解析
+│  └─ ...                      # 协议、设置、迁移、权限、输入法等
+├─ src-preload/                # 各窗口 preload 桥接（solo.js 为 SOLO 预加载脚本）
+├─ src-renderer/
+│  ├─ ai-assistant/            # SOLO 工作台页面本体 ai-assistant.html（手机远程共用）
+│  └─ solo-stage/              # 独立舞台窗口页面
+├─ src-renderer-webpack/       # 隐藏编辑器（定制 scratch-gui）源码
+├─ scripts/                    # 资源拉取、AI 协议生成与测试脚本
+├─ patches/                    # patch-package 补丁（scratch-gui / scratch-vm 等）
+├─ release-automation/         # 发布打包自动化脚本
+├─ .github/workflows/          # CI：手动构建与发布流程
+├─ build/                      # 打包图标、安装器资源与签名权限配置
+├─ linux-files/                # Linux desktop / metainfo / mime 文件
+├─ art/                        # 应用图标源文件
+├─ Expands/                    # 本地扩展目录示例
+└─ dist-*                      # 生成产物（构建时生成，不纳入版本管理）
 ```
 
----
+> `dist/`、`dist-renderer-webpack/`、`dist-library-files/`、`dist-extensions/` 与 `node_modules/` 为生成产物，不纳入版本管理。
+
+## 安全与隐私
+
+- AI API Key 与全部配置仅保存在本机 `tw_config.json` 及应用数据目录中，不会上传到任何服务器；仓库不包含任何 API Key。
+- 模型请求由主进程代理转发，仅向当前配置的服务端点发起。
+- 手机远程仅监听局域网并校验来源 IP，配对码短时效且会话 Cookie 不下发到页面脚本；通信未使用 TLS，请在可信局域网内使用，并在不需要时关闭连接。
+- 「免费模型中转」功能已下线，需自行配置模型服务。
 
 ## 致谢
 
-- [TurboWarp / desktop](https://github.com/TurboWarp/desktop) — 提供了本项目绝大部分基础能力
-- [TurboWarp / scratch-gui](https://github.com/TurboWarp/scratch-gui) — 编辑器界面
-- [TurboWarp / extensions](https://github.com/TurboWarp/extensions) — 扩展生态
-- [Scratch Team](https://scratch.mit.edu) — 创造了 Scratch
-- [Electron](https://www.electronjs.org/) / [React](https://react.dev/) / [Webpack](https://webpack.js.org/) / [Monaco Editor](https://microsoft.github.io/monaco-editor/) 等开源项目
+本项目基于并大量使用以下开源项目：
 
----
+- [TurboWarp](https://github.com/TurboWarp)（Desktop 架构、scratch-gui、extensions）
+- [Scratch](https://github.com/scratchfoundation)（scratch-vm、scratch-blocks 等）
+- [Electron](https://github.com/electron/electron)、[electron-builder](https://github.com/electron-userland/electron-builder)
+- [Monaco Editor](https://github.com/microsoft/monaco-editor)、[pdf.js](https://github.com/mozilla/pdf.js)
+
+感谢 Scratch 与 TurboWarp 社区。
+
+## 贡献
+
+欢迎提交 Issue 与 Pull Request。涉及 AI 协议（积木词典、系统提示词）的修改请运行 `npm run ai:check` 与 `npm run ai:test`；涉及多进程通信的功能请同步更新 `src-main`、`src-preload`、`src-renderer` 三处实现。
 
 ## 许可证
 
-本项目基于 **GNU General Public License v3.0** 发布，详见 [LICENSE](./LICENSE) 文件。
-
----
-
-## 联系
-
-- 作者：Shiyuan
-- GitHub：[NeoWarpEditor/NeoWarp](https://github.com/NeoWarpEditor/NeoWarp)
-- 网站：[np.sy1.top](https://np.sy1.top)
-- QQ 交流群：**517453896**
-
-> 如果你发现了 Bug 或有功能建议，欢迎提交 Issue 或 Pull Request，或加入 QQ 群与作者直接交流。
-
-## Star History
-
-<a href="https://www.star-history.com/?repos=NeoWarpEditor%2FNeoWarp&type=date&legend=top-left">
- <picture>
-   <source media="(prefers-color-scheme: dark)" srcset="https://api.star-history.com/chart?repos=NeoWarpEditor/NeoWarp&type=date&theme=dark&legend=top-left" />
-   <source media="(prefers-color-scheme: light)" srcset="https://api.star-history.com/chart?repos=NeoWarpEditor/NeoWarp&type=date&legend=top-left" />
-   <img alt="Star History Chart" src="https://api.star-history.com/chart?repos=NeoWarpEditor/NeoWarp&type=date&legend=top-left" />
- </picture>
-</a>
+本项目基于 **GPL-3.0** 许可证发布，详见 [LICENSE](LICENSE)。
+基于 TurboWarp 与 scratch-gui（GPL 许可）构建的项目将继续采用 GPL 许可分发。

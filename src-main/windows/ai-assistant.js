@@ -416,6 +416,10 @@ class AIAssistantWindow extends AbstractWindow {
       }
       // 工程加载失败时 VM 里是默认/空工程。把它当成工程内容交给模型，模型会以为
       // 用户的工程是空的。返回明确的失败标记，由页面如实告诉模型。
+      // SOLO 未选择工程时没有后台编辑器窗口（editorWindow 为 null），按"无工程内容"返回。
+      if (!this.editorWindow || this.editorWindow.window.isDestroyed()) {
+        return null;
+      }
       if (this.editorWindow.projectLoadFailed) {
         return {projectJSON: null, extensionBlocks: '', loadFailed: true, error: this.editorWindow.projectLoadError};
       }
@@ -809,7 +813,8 @@ class AIAssistantWindow extends AbstractWindow {
         if (w.window.isDestroyed()) continue;
         w.window.webContents.send('ai-theme-changed', { theme });
         try {
-          w.window.setBackgroundColor(backgroundColor);
+          // SOLO 窗口固定深色底，优先使用窗口自身的背景色
+          w.window.setBackgroundColor(typeof w.getBackgroundColor === 'function' ? w.getBackgroundColor() : backgroundColor);
         } catch (e) {
           // Window might be closing
         }

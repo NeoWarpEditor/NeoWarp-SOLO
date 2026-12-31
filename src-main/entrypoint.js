@@ -4,7 +4,7 @@
 
 const {app, dialog} = require('electron');
 
-const APP_NAME = 'NeoWarp Desktop';
+const APP_NAME = 'NeoWarp SOLO';
 const stringifyError = (error) => (error && error.stack) ? error.stack : error;
 
 try {

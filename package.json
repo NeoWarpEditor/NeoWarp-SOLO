@@ -1,7 +1,7 @@
 {
-  "name": "neowarp",
-  "description": "NeoWarp - Scratch mod with a compiler, dark mode, a bunch of addons, and more.",
-  "version": "2.5.0",
+  "name": "neowarp-solo",
+  "description": "NeoWarp SOLO - 纯 AI 工作台，直接对话创建与修改 Scratch 工程与扩展。",
+  "version": "1.0.0",
   "license": "GPL-3.0",
   "author": "Shiyuan <shiyuan318@outlook.com>",
   "type": "commonjs",
@@ -60,19 +60,19 @@
     "webpack": "^5.112.2",
     "worker-loader": "3.0.8"
   },
-  "homepage": "https://np.sy1.top/",
+  "homepage": "https://github.com/NeoWarpEditor/NeoWarp-SOLO",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/NeoWarpEditor/NeoWarp.git"
+    "url": "git+https://github.com/NeoWarpEditor/NeoWarp-SOLO.git"
   },
   "bugs": {
-    "url": "https://github.com/NeoWarpEditor/NeoWarp/issues",
+    "url": "https://github.com/NeoWarpEditor/NeoWarp-SOLO/issues",
     "email": "shiyuan318@outlook.com"
   },
   "main": "./src-main/entrypoint.js",
   "build": {
-    "appId": "org.neowarp.desktop",
-    "productName": "NeoWarp",
+    "appId": "org.neowarp.solo",
+    "productName": "NeoWarp SOLO",
     "files": [
       "node_modules/**/*",
       "!node_modules/monaco-editor/**",
@@ -115,8 +115,8 @@
     },
     "appx": {
       "artifactName": "${productName}-MS-Store-${version}-${arch}.${ext}",
-      "applicationId": "NeoWarp",
-      "displayName": "NeoWarp",
+      "applicationId": "NeoWarpSOLO",
+      "displayName": "NeoWarp SOLO",
       "identityName": "Shiyuan.NeoWarp",
       "publisher": "CN=5FA3A878-737C-4493-BF44-008D7E6527E8",
       "publisherDisplayName": "Shiyuan",
@@ -172,11 +172,11 @@
       "provisioningProfile": "build/development.provisionprofile"
     },
     "linux": {
-      "executableName": "neowarp",
+      "executableName": "neowarpsolo",
       "artifactName": "${productName}-${os}-${arch}-${version}.${ext}",
       "icon": "./build/",
-      "synopsis": "NeoWarp - Scratch mod with a compiler and more features.",
-      "description": "NeoWarp is a Scratch mod with a compiler to run projects faster, dark mode for your eyes, a bunch of addons to improve the editor, and more.",
+      "synopsis": "NeoWarp SOLO - 纯 AI 编程工作台。",
+      "description": "NeoWarp SOLO 是一个纯 AI 工作台，通过对话直接创建与修改 Scratch 工程和 JavaScript 扩展。",
       "category": "Development",
       "desktop": {
         "entry": {
@@ -200,7 +200,7 @@
       ]
     },
     "snap": {
-      "summary": "NeoWarp - Scratch mod with a compiler, dark mode, a bunch of addons, and more.",
+      "summary": "NeoWarp SOLO - 纯 AI 编程工作台。",
       "allowNativeWayland": true,
       "plugs": [
         "default",

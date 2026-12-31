@@ -3,7 +3,16 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>AI Assistant</title>
+    <title>NeoWarp SOLO</title>
+    <script>
+        // SOLO 独立工作区：尽早打上标记，避免首屏闪现旧版浅色布局
+        try {
+            if (window.SoloPreload) {
+                document.documentElement.classList.add('solo-mode');
+                if (window.SoloPreload.isWindows) document.documentElement.classList.add('solo-win');
+            }
+        } catch (e) {}
+    </script>
     <style>
         :root {
             --bg: #f2f2f7;
@@ -6388,14 +6397,1219 @@
             border-color: transparent;
             color: var(--text-tertiary);
         }
+
+        /* ══════════════════════════════════════════════════════════════════
+           NeoWarp SOLO 独立工作区主题（仅 html.solo-mode 生效）
+           参考 AutoClaw 桌面版：暗色系、左侧固定导航栏、
+           居中欢迎标题 + 分类胶囊 + 大号圆角输入卡片 + 快捷提示。
+           ══════════════════════════════════════════════════════════════════ */
+        html.solo-mode {
+            --bg: #141416;
+            --surface: #1e1e21;
+            --surface-secondary: #242428;
+            --surface-tertiary: #2c2c31;
+            --surface-hover: #2a2a2f;
+            --text: #ededf0;
+            --text-secondary: #adadb5;
+            --text-tertiary: #7d7d86;
+            --text-muted: #505058;
+            --border: #2d2d32;
+            --border-light: #232327;
+            --scrollbar-thumb: rgba(255, 255, 255, 0.14);
+            --scrollbar-thumb-hover: rgba(255, 255, 255, 0.26);
+            --accent: #4c8df6;
+            --accent-hover: #6ba1f9;
+            --accent-light: rgba(76, 141, 246, 0.16);
+            --accent-ghost: rgba(76, 141, 246, 0.12);
+            --accent-ring: rgba(76, 141, 246, 0.32);
+            --user-bubble: #3a6fd8;
+            --user-text: #ffffff;
+            --ai-bubble: #1e1e21;
+            --ai-text: #ededf0;
+            --reasoning-bg: #262218;
+            --reasoning-border: #d97706;
+            --reasoning-text: #fcd34d;
+            --code-bg: #0f0f12;
+            --code-text: #f2f2f5;
+            --skill-bg: #10241a;
+            --skill-border: #10b981;
+            --skill-text: #6ee7b7;
+            --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.35);
+            --shadow-md: 0 4px 16px rgba(0, 0, 0, 0.45);
+            --shadow-lg: 0 8px 32px rgba(0, 0, 0, 0.55);
+            --shadow-xl: 0 20px 60px rgba(0, 0, 0, 0.65);
+            --glass-bg: rgba(30, 30, 33, 0.94);
+            --glass-border: rgba(255, 255, 255, 0.06);
+            --lg-tint: rgba(24, 24, 27, 0.96);
+            --lg-border: rgba(255, 255, 255, 0.06);
+            --lg-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+            --lg-fallback: #1b1b1e;
+            --tip-glass-bg: rgba(30, 30, 33, 0.94);
+            --tip-glass-fallback: #1e1e21;
+            --sidebar-width: 264px;
+            --content-width: 840px;
+            --content-width-lg: 1000px;
+            --hero-width: 760px;
+            --float-bar-h: 40px;
+            --float-gap: 12px;
+            --input-ease: cubic-bezier(0.32, 0.72, 0, 1);
+            background: var(--bg);
+            color-scheme: dark;
+        }
+        html.solo-mode body { background: var(--bg); color: var(--text); }
+
+        /* ── 自绘标题栏（Windows titleBarOverlay 模式） ── */
+        .solo-titlebar { display: none; }
+        html.solo-mode.solo-win .solo-titlebar {
+            display: flex;
+            align-items: center;
+            position: fixed;
+            top: 0; left: 0; right: 0;
+            height: 36px;
+            padding: 0 16px;
+            background: #18181a;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.04);
+            -webkit-app-region: drag;
+            user-select: none;
+            z-index: 200;
+        }
+        .solo-titlebar-label {
+            font-size: 12px;
+            font-weight: 600;
+            letter-spacing: 0.2px;
+            color: #96969e;
+        }
+        html.solo-mode.solo-win .app-wrapper {
+            height: calc(100% - 36px);
+            margin-top: 36px;
+        }
+
+        /* ── 侧栏：固定暗色导航栏，取代液态玻璃悬浮侧栏 ── */
+        html.solo-mode .sidebar {
+            left: 0;
+            top: 0;
+            bottom: 0;
+            width: 264px;
+            min-width: 264px;
+            border-radius: 0;
+            border: none;
+            border-right: 1px solid #26262a;
+            background: #19191c;
+            box-shadow: none;
+            backdrop-filter: none;
+            -webkit-backdrop-filter: none;
+            z-index: 30;
+        }
+        html.solo-mode .sidebar .lg-glass { display: none; }
+        html.solo-mode .sidebar.collapsed {
+            transform: translateX(-100%);
+            opacity: 0;
+            pointer-events: none;
+        }
+        html.solo-mode .app-container {
+            margin-left: 264px;
+            background: var(--bg);
+        }
+        html.solo-mode .sidebar.collapsed ~ .app-container { margin-left: 0; }
+        html.solo-mode .sidebar-overlay { display: none !important; }
+        html.solo-mode .sidebar-header { display: none; }
+        html.solo-mode .chat-list {
+            padding: 2px 8px 8px;
+            flex: 1 1 0;
+            min-height: 0;
+            overflow-y: auto;
+        }
+        html.solo-mode .chat-item {
+            padding: 8px 8px 8px 10px;
+            border-radius: 9px;
+            gap: 8px;
+            margin-bottom: 1px;
+        }
+        html.solo-mode .chat-item::before { display: none; }
+        html.solo-mode .chat-item:hover { background: rgba(255, 255, 255, 0.055); }
+        html.solo-mode .chat-item.active { background: #25262b; }
+        html.solo-mode .chat-item.active .chat-item-title { color: #ffffff; font-weight: 600; }
+        html.solo-mode .chat-item.active .chat-item-icon { color: var(--accent); }
+        html.solo-mode .chat-item-title { font-size: 12.5px; color: #d2d2d8; }
+        html.solo-mode .chat-item-time { font-size: 10.5px; color: #74747d; }
+        html.solo-mode .chat-item-icon { width: 15px; height: 15px; color: #8a8a93; }
+        html.solo-mode .chat-item-delete { width: 22px; height: 22px; }
+        html.solo-mode .chat-empty-hint {
+            display: block;
+            padding: 18px 12px;
+            text-align: center;
+            font-size: 12px;
+            color: #6c6c75;
+        }
+
+        /* 默认隐藏 SOLO 专属元素，solo-mode 下按需显示 */
+        .solo-sidebar-top,
+        .solo-brand,
+        .solo-tabs,
+        .solo-nav,
+        .solo-sidebar-search,
+        .solo-section-head,
+        .solo-project-wrap,
+        .solo-sidebar-foot,
+        .solo-hero-banner,
+        .solo-quick-cats,
+        .solo-pill-btn,
+        .solo-foot-note,
+        .solo-reopen-btn,
+        .solo-only-label { display: none; }
+
+        /* SOLO 侧栏顶部：折叠/搜索图标 + 品牌 */
+        html.solo-mode .solo-sidebar-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 10px 12px 4px;
+            flex-shrink: 0;
+        }
+        html.solo-mode .solo-sidebar-tools { display: flex; align-items: center; gap: 2px; }
+        html.solo-mode .solo-icon-btn {
+            width: 30px;
+            height: 30px;
+            border: none;
+            border-radius: 8px;
+            background: transparent;
+            color: #9898a1;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            outline: none;
+            transition: background 0.15s ease, color 0.15s ease;
+            flex-shrink: 0;
+        }
+        html.solo-mode .solo-icon-btn:hover { background: rgba(255, 255, 255, 0.07); color: #fff; }
+        html.solo-mode .solo-icon-btn svg { width: 16px; height: 16px; }
+        html.solo-mode .solo-brand {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            padding: 4px 16px 14px;
+            flex-shrink: 0;
+        }
+        html.solo-mode .solo-brand-logo {
+            width: 30px;
+            height: 30px;
+            padding: 4px;
+            border-radius: 9px;
+            object-fit: contain;
+            background: #222327;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+            flex-shrink: 0;
+        }
+        html.solo-mode .solo-brand-name {
+            font-size: 15px;
+            font-weight: 700;
+            color: #ffffff;
+            letter-spacing: 0.2px;
+            line-height: 1.2;
+        }
+        html.solo-mode .solo-brand-sub {
+            font-size: 10.5px;
+            color: #74747d;
+            margin-top: 2px;
+            line-height: 1.2;
+        }
+        html.solo-mode .solo-tabs {
+            display: flex;
+            align-items: center;
+            gap: 4px;
+            padding: 0 14px 10px;
+            flex-shrink: 0;
+        }
+        html.solo-mode .solo-tab {
+            appearance: none;
+            border: none;
+            background: transparent;
+            color: #8e8e97;
+            font-family: inherit;
+            font-size: 12.5px;
+            font-weight: 600;
+            padding: 5px 10px;
+            border-radius: 8px;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            outline: none;
+            transition: background 0.15s ease, color 0.15s ease;
+        }
+        html.solo-mode .solo-tab svg { width: 14px; height: 14px; }
+        html.solo-mode .solo-tab:hover { color: #dedee4; background: rgba(255, 255, 255, 0.05); }
+        html.solo-mode .solo-tab.active { color: #ffffff; background: #2a2a30; }
+        html.solo-mode .solo-sidebar-search {
+            align-items: center;
+            gap: 7px;
+            margin: 0 12px 8px;
+            padding: 0 9px;
+            height: 32px;
+            border-radius: 9px;
+            background: #212125;
+            border: 1px solid #2b2b30;
+            flex-shrink: 0;
+        }
+        html.solo-mode .solo-sidebar-search.open { display: flex; }
+        html.solo-mode .solo-sidebar-search svg { width: 14px; height: 14px; color: #7f7f88; flex-shrink: 0; }
+        html.solo-mode .solo-sidebar-search input {
+            flex: 1;
+            min-width: 0;
+            border: none;
+            outline: none;
+            background: transparent;
+            color: #ededf0;
+            font-family: inherit;
+            font-size: 12.5px;
+        }
+        html.solo-mode .solo-sidebar-search input::placeholder { color: #6c6c74; }
+        html.solo-mode .solo-search-clear {
+            border: none;
+            background: transparent;
+            color: #7f7f88;
+            cursor: pointer;
+            font-size: 14px;
+            line-height: 1;
+            padding: 2px 3px;
+            border-radius: 5px;
+        }
+        html.solo-mode .solo-search-clear:hover { color: #fff; background: rgba(255, 255, 255, 0.08); }
+
+        html.solo-mode .solo-nav {
+            display: flex;
+            flex-direction: column;
+            gap: 1px;
+            padding: 0 8px 8px;
+            flex-shrink: 0;
+        }
+        html.solo-mode .solo-nav-item {
+            appearance: none;
+            width: 100%;
+            border: none;
+            outline: none;
+            background: transparent;
+            color: #c7c7cf;
+            font-family: inherit;
+            font-size: 13px;
+            font-weight: 500;
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            padding: 8px 10px;
+            border-radius: 9px;
+            cursor: pointer;
+            text-align: left;
+            transition: background 0.15s ease, color 0.15s ease;
+        }
+        html.solo-mode .solo-nav-item:hover { background: rgba(255, 255, 255, 0.06); color: #ffffff; }
+        html.solo-mode .solo-nav-item svg { width: 15px; height: 15px; color: #93939c; flex-shrink: 0; }
+        html.solo-mode .solo-nav-item.active { background: rgba(255, 255, 255, 0.08); color: #fff; }
+        html.solo-mode .solo-nav-item.active svg { color: #fff; }
+        html.solo-mode .solo-kbd {
+            margin-left: auto;
+            font-family: inherit;
+            font-size: 10.5px;
+            font-weight: 500;
+            color: #6f6f78;
+            background: #242428;
+            padding: 1px 6px;
+            border-radius: 5px;
+            flex-shrink: 0;
+        }
+        html.solo-mode .solo-section-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 8px 16px 5px;
+            font-size: 11.5px;
+            font-weight: 600;
+            color: #7a7a83;
+            letter-spacing: 0.3px;
+            flex-shrink: 0;
+        }
+        html.solo-mode .solo-section-add {
+            width: 22px;
+            height: 22px;
+            border: none;
+            outline: none;
+            border-radius: 6px;
+            background: transparent;
+            color: #8a8a93;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+        }
+        html.solo-mode .solo-section-add:hover { background: rgba(255, 255, 255, 0.08); color: #fff; }
+        html.solo-mode .solo-section-add svg { width: 13px; height: 13px; }
+        html.solo-mode .solo-project-wrap { display: block; position: relative; flex-shrink: 0; }
+        html.solo-mode .solo-project-card {
+            appearance: none;
+            width: calc(100% - 16px);
+            margin: 0 8px 6px;
+            padding: 7px 8px;
+            border: 1px solid transparent;
+            border-radius: 10px;
+            background: transparent;
+            color: var(--text);
+            font-family: inherit;
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            cursor: pointer;
+            text-align: left;
+            outline: none;
+            transition: background 0.15s ease;
+        }
+        html.solo-mode .solo-project-card:hover { background: rgba(255, 255, 255, 0.055); }
+        html.solo-mode .solo-project-card-icon {
+            width: 28px;
+            height: 28px;
+            border-radius: 8px;
+            background: #252a34;
+            color: #8ab4ff;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+        }
+        html.solo-mode .solo-project-card-icon svg { width: 14px; height: 14px; }
+        html.solo-mode .solo-project-card-icon.js { background: #332b1c; color: #f2c14e; }
+        html.solo-mode .solo-project-card-copy { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+        html.solo-mode .solo-project-card-name {
+            font-size: 12.5px;
+            font-weight: 600;
+            color: #e6e6eb;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        html.solo-mode .solo-project-card-name.empty { color: #9a9aa3; font-weight: 500; }
+        html.solo-mode .solo-project-card-name.load-error { color: #e5484d; }
+        html.solo-mode .solo-project-card-sub {
+            font-size: 10.5px;
+            color: #74747d;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        html.solo-mode .solo-sidebar-menu {
+            /* 处于文档流内展开，把下方任务区自然下推，避免覆盖任务标题与列表 */
+            position: static;
+            margin: 0 8px 6px;
+            z-index: 1;
+            background: #232327;
+            border: 1px solid #333338;
+            border-radius: 11px;
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.35);
+            padding: 5px;
+        }
+        html.solo-mode .solo-sidebar-menu-item {
+            appearance: none;
+            width: 100%;
+            border: none;
+            outline: none;
+            background: transparent;
+            color: #ededf0;
+            font-family: inherit;
+            font-size: 12.5px;
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            padding: 8px 9px;
+            border-radius: 8px;
+            text-align: left;
+            cursor: pointer;
+        }
+        html.solo-mode .solo-sidebar-menu-item:hover { background: rgba(255, 255, 255, 0.07); }
+        html.solo-mode .solo-sidebar-menu-item svg { width: 15px; height: 15px; color: #9a9aa3; flex-shrink: 0; }
+        html.solo-mode .solo-sidebar-menu-item small {
+            display: block;
+            font-size: 10.5px;
+            color: #7d7d86;
+            margin-top: 1px;
+        }
+
+        /* 侧栏舞台缩略图与底部账号区 */
+        html.solo-mode .solo-stage-preview {
+            margin: 6px 10px 8px;
+            border-radius: 11px;
+            border: 1px solid #2b2b30;
+            box-shadow: none;
+            background: #202024;
+            flex-shrink: 0;
+        }
+        html.solo-mode .solo-stage-preview-body {
+            height: 96px;
+            overflow: hidden;
+        }
+        html.solo-mode .solo-stage-preview-img {
+            width: 100%;
+            height: 100%;
+            min-height: 0;
+            aspect-ratio: auto;
+            object-fit: contain;
+        }
+        html.solo-mode .solo-stage-preview-label { background: #202024; border-top-color: #2b2b30; }
+        html.solo-mode .solo-sidebar-foot {
+            display: flex;
+            align-items: center;
+            gap: 9px;
+            margin-top: auto;
+            padding: 10px 12px 12px;
+            border-top: 1px solid #25252a;
+            flex-shrink: 0;
+        }
+        html.solo-mode .solo-account-avatar {
+            width: 28px;
+            height: 28px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #4c8df6, #7c5cf6);
+            background-size: cover;
+            background-position: center;
+            border: none;
+            padding: 0;
+            color: #fff;
+            font-family: inherit;
+            font-size: 12px;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            flex-shrink: 0;
+            cursor: pointer;
+            outline: none;
+            overflow: hidden;
+            transition: box-shadow 0.15s ease, transform 0.15s ease;
+        }
+        html.solo-mode .solo-account-avatar:hover { box-shadow: 0 0 0 2px rgba(138, 180, 255, 0.35); }
+        html.solo-mode .solo-account-avatar:active { transform: scale(0.96); }
+        html.solo-mode .solo-account-info { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; cursor: pointer; outline: none; border-radius: 8px; }
+        html.solo-mode .solo-account-info:hover .solo-account-name { color: #ffffff; }
+        html.solo-mode .solo-account-info:focus-visible { box-shadow: 0 0 0 2px rgba(138, 180, 255, 0.4); }
+        html.solo-mode .solo-account-name {
+            font-size: 12px;
+            font-weight: 600;
+            color: #e8e8ed;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        html.solo-mode .solo-account-sub {
+            font-size: 10.5px;
+            color: #777780;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+
+        /* 侧栏折叠后主区域左上角的展开按钮 */
+        html.solo-mode .solo-reopen-btn {
+            position: absolute;
+            top: 10px;
+            left: 12px;
+            z-index: 25;
+            width: 34px;
+            height: 34px;
+            border-radius: 9px;
+            border: 1px solid #2e2e33;
+            background: #1e1e21;
+        }
+        html.solo-mode .sidebar.collapsed ~ .app-container .solo-reopen-btn { display: inline-flex; }
+
+        /* ── 主区域顶部右侧工具按钮 ── */
+        html.solo-mode .top-bar {
+            position: absolute;
+            top: 10px;
+            right: 16px;
+            left: auto;
+            transform: none;
+            width: auto;
+            max-width: none;
+            min-height: 0;
+            padding: 0;
+            border: none;
+            border-radius: 0;
+            background: transparent;
+            box-shadow: none;
+            backdrop-filter: none;
+            -webkit-backdrop-filter: none;
+            z-index: 20;
+        }
+        html.solo-mode .top-bar .lg-glass { display: none; }
+        html.solo-mode .top-bar-left { display: none; }
+        html.solo-mode .top-bar-right { gap: 8px; }
+        html.solo-mode .top-bar .icon-btn {
+            width: auto;
+            min-width: 34px;
+            height: 34px;
+            padding: 0 9px;
+            gap: 6px;
+            border-radius: 999px;
+            border: 1px solid #2c2c31;
+            background: #1c1c1f;
+            color: #c3c3cb;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        html.solo-mode .top-bar .icon-btn:hover { background: #26262a; color: #ffffff; }
+        html.solo-mode .top-bar .icon-btn:active { transform: scale(0.96); }
+        html.solo-mode .top-bar .icon-btn svg { width: 15px; height: 15px; }
+        html.solo-mode .top-bar .solo-only-label {
+            display: inline;
+            font-size: 12px;
+            font-weight: 500;
+            white-space: nowrap;
+            letter-spacing: 0.1px;
+        }
+        html.solo-mode .top-bar .setting-dot { top: 6px; right: 6px; border-color: #1c1c1f; }
+
+        /* ── 新对话欢迎区 ── */
+        html.solo-mode .app-container.is-new-chat { padding: 66px 0 26px; }
+        html.solo-mode .app-container.is-new-chat .chat-area {
+            max-width: var(--hero-width);
+            padding: 0;
+        }
+        html.solo-mode .app-container.is-new-chat .welcome-message {
+            padding: 0 16px 22px;
+        }
+        html.solo-mode .solo-hero-banner {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            max-width: 100%;
+            margin-bottom: 22px;
+            padding: 5px 12px 5px 6px;
+            border-radius: 999px;
+            border: 1px solid #2b2b31;
+            background: rgba(30, 30, 34, 0.92);
+            color: #a7a7b0;
+            font-size: 12px;
+            line-height: 1.4;
+            cursor: pointer;
+            user-select: none;
+            transition: border-color 0.15s ease, background 0.15s ease;
+            outline: none;
+        }
+        html.solo-mode .solo-hero-banner:hover { border-color: #42424b; background: #232327; color: #d8d8de; }
+        html.solo-mode .solo-hero-badge {
+            flex-shrink: 0;
+            padding: 2px 8px;
+            border-radius: 999px;
+            background: #2e6ef0;
+            color: #ffffff;
+            font-size: 10.5px;
+            font-weight: 700;
+            letter-spacing: 0.3px;
+        }
+        html.solo-mode .solo-hero-banner-text {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        html.solo-mode .solo-hero-banner svg { width: 13px; height: 13px; flex-shrink: 0; opacity: 0.7; }
+        html.solo-mode .welcome-title {
+            font-size: clamp(24px, 2.6vw, 30px);
+            font-weight: 700;
+            color: #f5f5f8;
+            letter-spacing: -0.4px;
+            margin-bottom: 0;
+        }
+        html.solo-mode .welcome-subtitle { display: none; }
+
+        /* ── 分类胶囊（参考图：标题下方一排场景标签） ── */
+        html.solo-mode .solo-quick-cats {
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 8px;
+            margin-bottom: 16px;
+            padding: 0 6px;
+            align-self: center;
+            max-width: 100%;
+        }
+        html.solo-mode .app-container.is-new-chat .solo-quick-cats { display: flex; }
+        html.solo-mode .solo-cat {
+            appearance: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 6px;
+            padding: 6px 13px;
+            border-radius: 999px;
+            border: 1px solid #2c2c31;
+            background: #1c1c1f;
+            color: #b3b3bc;
+            font-family: inherit;
+            font-size: 12.5px;
+            font-weight: 500;
+            cursor: pointer;
+            white-space: nowrap;
+            outline: none;
+            transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+        }
+        html.solo-mode .solo-cat svg { width: 14px; height: 14px; flex-shrink: 0; opacity: 0.85; }
+        html.solo-mode .solo-cat:hover { background: #25252a; color: #ededf0; }
+        html.solo-mode .solo-cat.active { background: #28292f; color: #ffffff; border-color: #46464f; }
+
+        /* ── 输入卡片：网格布局，上方文本域、下方工具条 ── */
+        html.solo-mode .input-area {
+            max-width: 840px;
+            padding: 12px 20px 18px;
+            gap: 0;
+        }
+        html.solo-mode .app-container.is-new-chat .input-area {
+            max-width: var(--hero-width);
+            padding: 0 16px;
+            gap: 0;
+        }
+        html.solo-mode .input-area::before { display: none; }
+        html.solo-mode .input-area .solo-quick-cats { order: 1; }
+        html.solo-mode .input-area .send-queue { order: 1; margin-bottom: 8px; }
+        html.solo-mode .input-area .input-wrapper { order: 2; }
+        html.solo-mode .input-area .solo-project-bar { order: 3; }
+        html.solo-mode .input-area .welcome-tags { order: 4; }
+        html.solo-mode .input-area .image-preview-bar { order: 0; }
+        html.solo-mode #workflowChipBar { display: none !important; }
+
+        html.solo-mode .input-wrapper,
+        html.solo-mode .app-container.is-new-chat .input-wrapper,
+        html.solo-mode .input-area.floating .input-wrapper {
+            display: grid;
+            grid-template-columns: auto 1fr auto;
+            grid-template-areas:
+                "ta ta ta"
+                "left right right";
+            align-items: center;
+            gap: 6px 8px;
+            flex: none;
+            width: 100%;
+            max-width: 100%;
+            margin-left: 0;
+            margin-right: 0;
+            min-height: 112px;
+            padding: 14px 14px 10px;
+            border-radius: 20px;
+            border: 1px solid #2e2e34;
+            background: #202024;
+            box-shadow: 0 12px 36px rgba(0, 0, 0, 0.35);
+            backdrop-filter: none;
+            -webkit-backdrop-filter: none;
+            overflow: visible;
+        }
+        html.solo-mode .input-wrapper:focus-within { border-color: #3b3b44; }
+        html.solo-mode .input-wrapper::before,
+        html.solo-mode .input-area.floating .input-wrapper::before { display: none; }
+        html.solo-mode .input-wrapper textarea,
+        html.solo-mode .input-area .input-wrapper textarea {
+            grid-area: ta;
+            width: 100%;
+            min-height: 46px;
+            padding: 0 2px;
+            font-size: 14.5px;
+            line-height: 1.55;
+            color: #f0f0f3;
+            background: transparent;
+        }
+        html.solo-mode .input-wrapper textarea::placeholder { color: #6c6c75; }
+        html.solo-mode .input-left-actions {
+            grid-area: left;
+            align-self: center;
+            padding: 0;
+            gap: 4px;
+            position: relative;
+            z-index: 2;
+        }
+        html.solo-mode .input-right-actions {
+            grid-area: right;
+            align-self: center;
+            justify-self: end;
+            padding: 0;
+            gap: 6px;
+            position: relative;
+            z-index: 2;
+        }
+        html.solo-mode .input-area .dock-plus-btn {
+            display: inline-flex;
+            width: 30px;
+            height: 30px;
+            border-radius: 8px;
+            color: #a9a9b2;
+        }
+        html.solo-mode .dock-plus-btn:hover { background: rgba(255, 255, 255, 0.07); color: #fff; }
+        html.solo-mode .dock-plus-btn svg { width: 17px; height: 17px; }
+        html.solo-mode #fileUploadBtn,
+        html.solo-mode #imageUploadBtn,
+        html.solo-mode .input-right-actions #configBtn { display: none !important; }
+
+        /* 输入卡片底部功能胶囊 */
+        html.solo-mode .solo-pill-btn {
+            appearance: none;
+            display: inline-flex;
+            align-items: center;
+            gap: 5px;
+            height: 30px;
+            padding: 0 10px;
+            border-radius: 8px;
+            border: 1px solid transparent;
+            background: transparent;
+            color: #b6b6bf;
+            font-family: inherit;
+            font-size: 12.5px;
+            font-weight: 500;
+            cursor: pointer;
+            white-space: nowrap;
+            outline: none;
+            transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+        }
+        html.solo-mode .solo-pill-btn:hover { background: rgba(255, 255, 255, 0.07); color: #ffffff; }
+        html.solo-mode .solo-pill-btn.active { background: rgba(76, 141, 246, 0.16); color: #9bc0ff; border-color: rgba(76, 141, 246, 0.3); }
+        html.solo-mode .solo-pill-btn svg { width: 14px; height: 14px; flex-shrink: 0; opacity: 0.8; }
+        html.solo-mode .solo-pill-btn .chev { width: 11px; height: 11px; opacity: 0.55; }
+        html.solo-mode .solo-model-pill { max-width: 210px; }
+        html.solo-mode .solo-model-pill #soloModelPillLabel {
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+        }
+        html.solo-mode .solo-model-dot {
+            width: 7px;
+            height: 7px;
+            border-radius: 50%;
+            background: #22c55e;
+            flex-shrink: 0;
+        }
+        html.solo-mode .send-btn,
+        html.solo-mode .send-btn:disabled {
+            width: 34px;
+            height: 34px;
+            border-radius: 10px;
+            background: #2a2a30;
+            color: #77777f;
+            box-shadow: none;
+        }
+        html.solo-mode .send-btn:not(:disabled) {
+            background: #4c8df6;
+            color: #ffffff;
+            box-shadow: 0 2px 10px rgba(76, 141, 246, 0.35);
+        }
+        html.solo-mode .send-btn:not(:disabled):hover { background: #6ba1f9; transform: translateY(-1px); }
+        html.solo-mode .send-btn svg { width: 15px; height: 15px; }
+
+        /* 附件菜单 / 模型菜单（跟随暗色卡片） */
+        html.solo-mode .dock-attach-menu {
+            left: 0;
+            bottom: calc(100% + 8px);
+            background: #242428;
+            border: 1px solid #333338;
+            box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5);
+            backdrop-filter: none;
+            -webkit-backdrop-filter: none;
+            border-radius: 12px;
+        }
+        html.solo-mode .dock-attach-item { color: #e4e4e9; }
+        html.solo-mode .dock-attach-item:hover { background: rgba(255, 255, 255, 0.07); }
+        html.solo-mode .dock-attach-item svg { color: #9a9aa3; }
+        html.solo-mode .config-menu {
+            background: #1f1f23;
+            border: 1px solid #303036;
+            box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6);
+            border-radius: 16px;
+            right: 8px;
+            bottom: calc(100% + 10px);
+        }
+
+        /* 项目选择栏（输入卡片下方，参考图「默认项目」行） */
+        html.solo-mode .solo-project-bar,
+        html.solo-mode .app-container.is-new-chat .solo-project-bar {
+            max-width: 100%;
+            margin: 8px 0 0;
+            padding: 0 2px;
+            gap: 6px;
+            align-items: center;
+        }
+        html.solo-mode .input-area.floating .solo-project-bar { max-width: 100%; margin: 8px 0 0; }
+        html.solo-mode .solo-project-chip {
+            border: 1px solid transparent;
+            background: transparent;
+            color: #9a9aa3;
+            font-size: 12.5px;
+            padding: 5px 8px;
+            border-radius: 8px;
+            gap: 6px;
+        }
+        html.solo-mode .solo-project-chip:hover { background: rgba(255, 255, 255, 0.06); color: #e8e8ed; }
+        html.solo-mode .solo-project-chip svg { width: 13px; height: 13px; opacity: 0.75; }
+        html.solo-mode .solo-project-chip .solo-project-name.empty { color: #9a9aa3; }
+        html.solo-mode .solo-save-btn {
+            border: 1px solid #2d2d32;
+            background: transparent;
+            color: #a9a9b2;
+            padding: 4px 10px;
+            border-radius: 8px;
+            font-size: 12px;
+        }
+        html.solo-mode .solo-save-btn:hover { background: rgba(255, 255, 255, 0.06); color: #fff; }
+        html.solo-mode .solo-project-menu {
+            background: #222226;
+            border: 1px solid #333338;
+            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.55);
+            border-radius: 12px;
+        }
+        html.solo-mode .solo-project-menu-item { color: #ededf0; }
+        html.solo-mode .solo-project-menu-item:hover { background: rgba(255, 255, 255, 0.07); }
+        html.solo-mode .solo-project-menu-item .menu-item-desc { color: #7d7d86; }
+
+        /* 快捷提示胶囊（输入卡片下方） */
+        html.solo-mode .app-container.is-new-chat .welcome-tags {
+            gap: 10px;
+            margin-top: 18px;
+            max-width: 100%;
+            padding: 0;
+        }
+        html.solo-mode .welcome-tag {
+            appearance: none;
+            cursor: pointer;
+            font-family: inherit;
+            padding: 8px 14px;
+            gap: 7px;
+            border: 1px solid #2b2b30;
+            border-radius: 999px;
+            background: #1b1b1f;
+            box-shadow: none;
+            font-size: 12.5px;
+            font-weight: 500;
+            color: #c2c2cb;
+            transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease, transform 0.15s ease;
+        }
+        html.solo-mode .welcome-tag:hover { background: #25252a; border-color: #44444d; color: #ffffff; transform: translateY(-1px); }
+        html.solo-mode .welcome-tag svg { width: 14px; height: 14px; color: #8ab4ff; }
+
+        /* 底部 AI 生成提示 */
+        html.solo-mode .solo-foot-note {
+            display: block;
+            position: absolute;
+            left: 0;
+            right: 0;
+            bottom: 8px;
+            text-align: center;
+            font-size: 11px;
+            color: #5d5d66;
+            pointer-events: none;
+            z-index: 5;
+        }
+        html.solo-mode .app-container:not(.is-new-chat) .solo-foot-note { display: none; }
+
+        /* 会话态消息区微调 */
+        html.solo-mode .chat-area {
+            padding-top: calc(var(--float-gap) * 2 + 42px);
+            padding-bottom: calc(var(--dock-h) + var(--img-preview-h) + var(--file-preview-h) + 14px);
+        }
+        html.solo-mode .app-container.is-new-chat .chat-area { padding: 0; }
+        html.solo-mode .welcome-title,
+        html.solo-mode .welcome-message { animation: fadeInUp 0.5s cubic-bezier(0.32, 0.72, 0, 1); }
+
+        /* 内嵌设置页与手机面板适配暗色（保留「配置 API Key / 管理模型」入口） */
+        html.solo-mode .open-settings-btn {
+            min-height: 58px;
+            margin-bottom: 18px;
+            background: #1f1f23;
+            border: 1px solid #303036;
+            border-radius: 14px;
+            box-shadow: none;
+            color: #f0f0f3;
+            font-weight: 600;
+        }
+        html.solo-mode .open-settings-btn:hover {
+            background: #26262b;
+            border-color: #46464f;
+            box-shadow: none;
+        }
+        html.solo-mode .open-settings-btn .open-settings-icon {
+            background: rgba(76, 141, 246, 0.14);
+            color: #7fb0ff;
+        }
+        html.solo-mode .open-settings-btn .open-settings-arrow { color: #8a8a93; }
+        html.solo-mode .open-settings-btn:hover .open-settings-arrow { color: #9bc0ff; }
+        html.solo-mode .phone-popover {
+            background: #1f1f23;
+            border: 1px solid #303036;
+            box-shadow: 0 18px 50px rgba(0, 0, 0, 0.6);
+            border-radius: 16px;
+        }
+
+        /* ── 左下角头像与昵称自定义弹窗（仅 SOLO） ── */
+        .solo-profile-overlay { display: none; }
+        html.solo-mode .solo-profile-overlay.open {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            position: fixed;
+            inset: 0;
+            z-index: 260;
+            background: rgba(8, 8, 10, 0.62);
+            backdrop-filter: blur(3px);
+            -webkit-backdrop-filter: blur(3px);
+            padding: 20px;
+        }
+        html.solo-mode .solo-profile-dialog {
+            width: 360px;
+            max-width: 100%;
+            background: #1f1f23;
+            border: 1px solid #303036;
+            border-radius: 16px;
+            box-shadow: 0 24px 70px rgba(0, 0, 0, 0.6);
+            padding: 18px 18px 16px;
+            color: #ededf0;
+            font-family: inherit;
+            box-sizing: border-box;
+        }
+        html.solo-mode .solo-profile-head {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            margin-bottom: 14px;
+        }
+        html.solo-mode .solo-profile-title { font-size: 14px; font-weight: 700; color: #ffffff; letter-spacing: 0.2px; }
+        html.solo-mode .solo-profile-close {
+            appearance: none;
+            width: 26px;
+            height: 26px;
+            border: none;
+            border-radius: 7px;
+            background: transparent;
+            color: #8e8e97;
+            font-size: 18px;
+            line-height: 1;
+            cursor: pointer;
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+        }
+        html.solo-mode .solo-profile-close:hover { background: rgba(255, 255, 255, 0.08); color: #ffffff; }
+        html.solo-mode .solo-profile-preview-row {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            padding: 12px;
+            margin-bottom: 16px;
+            border-radius: 12px;
+            background: #26262b;
+            border: 1px solid #2e2e34;
+        }
+        html.solo-mode .solo-profile-preview {
+            width: 48px;
+            height: 48px;
+            font-size: 18px;
+            cursor: default;
+        }
+        html.solo-mode .solo-profile-preview:hover { box-shadow: none; }
+        html.solo-mode .solo-profile-preview-copy { min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+        html.solo-mode .solo-profile-preview-nick {
+            font-size: 13.5px;
+            font-weight: 600;
+            color: #f2f2f5;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+        }
+        html.solo-mode .solo-profile-hint { font-size: 11px; color: #7d7d86; line-height: 1.4; }
+        html.solo-mode .solo-profile-label {
+            display: block;
+            font-size: 11.5px;
+            font-weight: 600;
+            color: #8e8e97;
+            margin: 0 0 6px;
+            letter-spacing: 0.2px;
+        }
+        html.solo-mode .solo-profile-input {
+            width: 100%;
+            box-sizing: border-box;
+            height: 36px;
+            padding: 0 11px;
+            margin-bottom: 14px;
+            border-radius: 9px;
+            border: 1px solid #34343a;
+            background: #17171a;
+            color: #f0f0f3;
+            font-family: inherit;
+            font-size: 13px;
+            outline: none;
+        }
+        html.solo-mode .solo-profile-input::placeholder { color: #5f5f68; }
+        html.solo-mode .solo-profile-input:focus { border-color: #4c8df6; }
+        html.solo-mode .solo-profile-actions-row {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 10px;
+        }
+        html.solo-mode .solo-profile-colors {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            margin-bottom: 18px;
+            flex-wrap: wrap;
+        }
+        html.solo-mode .solo-profile-color {
+            appearance: none;
+            width: 26px;
+            height: 26px;
+            border-radius: 50%;
+            border: 2px solid transparent;
+            padding: 0;
+            cursor: pointer;
+            outline: none;
+            box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.08);
+            transition: transform 0.12s ease, border-color 0.12s ease;
+        }
+        html.solo-mode .solo-profile-color:hover { transform: scale(1.08); }
+        html.solo-mode .solo-profile-color.active { border-color: #ffffff; box-shadow: 0 0 0 2px rgba(76, 141, 246, 0.5); }
+        html.solo-mode .solo-profile-btn {
+            appearance: none;
+            height: 32px;
+            padding: 0 12px;
+            border-radius: 8px;
+            border: 1px solid #34343a;
+            background: transparent;
+            color: #c9c9d1;
+            font-family: inherit;
+            font-size: 12.5px;
+            font-weight: 500;
+            cursor: pointer;
+            outline: none;
+            transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+        }
+        html.solo-mode .solo-profile-btn:hover { background: rgba(255, 255, 255, 0.07); color: #ffffff; }
+        html.solo-mode .solo-profile-btn.primary {
+            background: #4c8df6;
+            border-color: #4c8df6;
+            color: #ffffff;
+            font-weight: 600;
+        }
+        html.solo-mode .solo-profile-btn.primary:hover { background: #6ba1f9; border-color: #6ba1f9; }
+        html.solo-mode .solo-profile-foot {
+            display: flex;
+            justify-content: flex-end;
+            gap: 8px;
+        }
+
+        /* 窄窗口下侧栏退化为抽屉 */
+        @media (max-width: 860px) {
+            html.solo-mode .sidebar { transform: translateX(-100%); }
+            html.solo-mode .sidebar.open { transform: translateX(0); opacity: 1; pointer-events: auto; }
+            html.solo-mode .sidebar.collapsed { transform: translateX(-100%); opacity: 1; }
+            html.solo-mode .app-container { margin-left: 0; }
+            html.solo-mode .solo-reopen-btn { display: inline-flex; }
+            html.solo-mode .sidebar.open ~ .app-container .solo-reopen-btn { display: none; }
+            html.solo-mode .app-container.is-new-chat { padding-top: 72px; }
+            html.solo-mode .top-bar { top: 12px; right: 12px; }
+        }
     </style>
     <script src="./qrcode.min.js"></script>
 </head>
 <body>
 
+    <div class="solo-titlebar" id="soloTitlebar" aria-hidden="true">
+        <span class="solo-titlebar-label">NeoWarp SOLO</span>
+    </div>
+
     <div class="app-wrapper" id="appWrapper">
         <div class="sidebar lg-surface" id="sidebar">
             <div class="lg-glass" aria-hidden="true"><i></i><span class="lg-tint"></span></div>
+            <div class="solo-sidebar-top">
+                <div class="solo-sidebar-tools">
+                    <button class="solo-icon-btn" id="soloSidebarToggle" type="button" title="收起侧栏" aria-label="收起侧栏">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+                            <line x1="9" y1="4" x2="9" y2="20"></line>
+                        </svg>
+                    </button>
+                    <button class="solo-icon-btn" id="soloSearchToggle" type="button" title="搜索任务" aria-label="搜索任务">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                            <circle cx="11" cy="11" r="7"></circle>
+                            <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                        </svg>
+                    </button>
+                </div>
+            </div>
+            <div class="solo-brand">
+                <img class="solo-brand-logo" src="./Logo.png" alt="NeoWarp SOLO">
+                <div class="solo-brand-copy">
+                    <div class="solo-brand-name">NeoWarp SOLO</div>
+                    <div class="solo-brand-sub">by NeoWarp</div>
+                </div>
+            </div>
+            <div class="solo-sidebar-search" id="soloSearchBox">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <circle cx="11" cy="11" r="7"></circle>
+                    <line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+                </svg>
+                <input id="soloSearchInput" type="text" autocomplete="off" spellcheck="false" placeholder="搜索任务...">
+                <button class="solo-search-clear" id="soloSearchClear" type="button" title="清空" aria-label="清空">×</button>
+            </div>
+            <div class="solo-tabs" role="tablist" aria-label="任务分类">
+                <button class="solo-tab active" type="button" role="tab" aria-selected="true" data-solo-filter="all" id="soloTabAll">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="16" rx="2.5"></rect><path d="M8 9h8M8 13h5"></path></svg>
+                    <span id="soloTabAllLabel">任务</span>
+                </button>
+                <button class="solo-tab" type="button" role="tab" aria-selected="false" data-solo-filter="sb3" id="soloTabSb3">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"></path></svg>
+                    <span id="soloTabSb3Label">工程</span>
+                </button>
+                <button class="solo-tab" type="button" role="tab" aria-selected="false" data-solo-filter="js" id="soloTabJs">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
+                    <span id="soloTabJsLabel">扩展</span>
+                </button>
+            </div>
+            <nav class="solo-nav" aria-label="快捷操作">
+                <button class="solo-nav-item" id="soloNavNew" type="button">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="4"></rect><path d="M12 8v8M8 12h8"></path></svg>
+                    <span id="soloNavNewLabel">新建任务</span>
+                    <kbd class="solo-kbd">Ctrl N</kbd>
+                </button>
+                <button class="solo-nav-item" id="soloNavProject" type="button">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h3l2 2h9a2 2 0 0 1 2 2v1"></path><path d="M3 7h18v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+                    <span id="soloNavProjectLabel">打开工程</span>
+                </button>
+                <button class="solo-nav-item" id="soloNavModels" type="button">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="4" y1="21" x2="4" y2="14"></line><line x1="4" y1="10" x2="4" y2="3"></line><line x1="12" y1="21" x2="12" y2="12"></line><line x1="12" y1="8" x2="12" y2="3"></line><line x1="20" y1="21" x2="20" y2="16"></line><line x1="20" y1="12" x2="20" y2="3"></line><line x1="1" y1="14" x2="7" y2="14"></line><line x1="9" y1="8" x2="15" y2="8"></line><line x1="17" y1="16" x2="23" y2="16"></line></svg>
+                    <span id="soloNavModelsLabel">模型与工作流</span>
+                </button>
+                <button class="solo-nav-item" id="soloNavStage" type="button">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="14" rx="2"></rect><path d="M8 21h8M12 18v3"></path></svg>
+                    <span id="soloNavStageLabel">舞台预览</span>
+                </button>
+                <button class="solo-nav-item" id="soloNavPhone" type="button">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"></rect><line x1="10.5" y1="18" x2="13.5" y2="18"></line></svg>
+                    <span id="soloNavPhoneLabel">手机远程</span>
+                </button>
+            </nav>
+            <div class="solo-section-head" id="soloProjectSectionHead">
+                <span id="soloProjectSectionLabel">项目</span>
+            </div>
+            <div class="solo-project-wrap">
+                <button class="solo-project-card" id="soloSidebarProject" type="button">
+                    <span class="solo-project-card-icon" id="soloSidebarProjectIcon">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7V5a2 2 0 0 1 2-2h3l2 2h9a2 2 0 0 1 2 2v1"></path><path d="M3 7h18v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path></svg>
+                    </span>
+                    <span class="solo-project-card-copy">
+                        <span class="solo-project-card-name empty" id="soloSidebarProjectName">未选择工程</span>
+                        <span class="solo-project-card-sub" id="soloSidebarProjectSub">点击选择 .sb3 / .js 工程</span>
+                    </span>
+                </button>
+                <div class="solo-sidebar-menu" id="soloSidebarMenu" style="display:none;">
+                    <button class="solo-sidebar-menu-item" id="soloSidebarPickSb3" type="button">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="18" height="18" rx="3"></rect><path d="M8 12h8M12 8v8"></path></svg>
+                        <span><span id="soloSidebarPickSb3Label">Scratch 工程 (.sb3)</span><small id="soloSidebarPickSb3Desc">AI 直接编辑积木、角色与变量</small></span>
+                    </button>
+                    <button class="solo-sidebar-menu-item" id="soloSidebarPickJs" type="button">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
+                        <span><span id="soloSidebarPickJsLabel">JavaScript 扩展 (.js)</span><small id="soloSidebarPickJsDesc">AI 直接读写源码文件</small></span>
+                    </button>
+                </div>
+            </div>
             <div class="sidebar-header">
                 <span class="sidebar-title" id="sidebarTitle">Chats</span>
                 <button class="new-chat-btn" id="newChatBtn" title="New chat">
@@ -6406,6 +7620,12 @@
                 </button>
             </div>
             <div class="sidebar-todo" id="sidebarTodo"></div>
+            <div class="solo-section-head solo-tasks-head" id="soloTasksSectionHead">
+                <span id="soloTasksSectionLabel">任务</span>
+                <button class="solo-section-add" id="soloSidebarNewTask" type="button" title="新建任务" aria-label="新建任务">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
+                </button>
+            </div>
             <div class="chat-list" id="chatList"></div>
             <!-- SOLO：选中 sb3 工程时显示的舞台缩略图，点击弹出舞台窗口 -->
             <div class="solo-stage-preview" id="soloStagePreview" style="display:none;" role="button" tabindex="0" title="点击弹出舞台窗口">
@@ -6422,11 +7642,30 @@
                     <span class="solo-stage-preview-live" id="soloStagePreviewLive" style="display:none;"><i></i>LIVE</span>
                 </div>
             </div>
+            <div class="solo-sidebar-foot" id="soloSidebarFoot">
+                <button class="solo-account-avatar" id="soloAccountAvatar" type="button" title="自定义头像与昵称" aria-label="自定义头像与昵称">N</button>
+                <div class="solo-account-info" id="soloAccountInfo" role="button" tabindex="0" title="自定义头像与昵称">
+                    <span class="solo-account-name" id="soloAccountName">NeoWarp 用户</span>
+                    <span class="solo-account-sub" id="soloAccountSub">未配置模型</span>
+                </div>
+                <button class="solo-icon-btn" id="soloFootSettings" type="button" title="设置" aria-label="设置">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                        <circle cx="12" cy="12" r="3"></circle>
+                        <path d="M19.4 15a1.65 1.65 0 00.33 1.82l.06.06a2 2 0 010 2.83 2 2 0 01-2.83 0l-.06-.06a1.65 1.65 0 00-1.82-.33 1.65 1.65 0 00-1 1.51V21a2 2 0 01-4 0v-.09A1.65 1.65 0 009 19.4a1.65 1.65 0 00-1.82.33l-.06.06a2 2 0 01-2.83-2.83l.06-.06A1.65 1.65 0 004.68 15a1.65 1.65 0 00-1.51-1H3a2 2 0 010-4h.09A1.65 1.65 0 004.6 9a1.65 1.65 0 00-.33-1.82l-.06-.06a2 2 0 012.83-2.83l.06.06A1.65 1.65 0 009 4.68a1.65 1.65 0 001-1.51V3a2 2 0 014 0v.09a1.65 1.65 0 001 1.51 1.65 1.65 0 001.82-.33l.06-.06a2 2 0 012.83 2.83l-.06.06A1.65 1.65 0 0019.4 9a1.65 1.65 0 001.51 1H21a2 2 0 010 4h-.09a1.65 1.65 0 00-1.51 1z"></path>
+                    </svg>
+                </button>
+            </div>
         </div>
         <div class="sidebar-overlay" id="sidebarOverlay"></div>
 
         <div class="app-container is-new-chat" id="appContainer">
         <div class="toast" id="toast"></div>
+        <button class="solo-icon-btn solo-reopen-btn" id="soloReopenSidebar" type="button" title="展开侧栏" aria-label="展开侧栏">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="4" width="18" height="16" rx="2"></rect>
+                <line x1="9" y1="4" x2="9" y2="20"></line>
+            </svg>
+        </button>
 
         <div class="top-bar lg-surface" id="topBar">
             <div class="lg-glass" aria-hidden="true"><i></i><span class="lg-tint"></span></div>
@@ -6457,6 +7696,7 @@
                         <path d="M14 11a5 5 0 00-7.54-.54l-3 3a5 5 0 007.07 7.07l1.71-1.71"></path>
                     </svg>
                     <span class="setting-dot" id="phoneDot" style="display:none;"></span>
+                    <span class="solo-only-label" id="soloPhoneLabel">远程控制</span>
                 </button>
                 <button class="icon-btn" id="clearChatBtn" title="Clear chat" aria-label="Clear chat">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -6506,7 +7746,12 @@
 
         <div class="chat-area" id="chatArea">
             <div class="welcome-message" id="welcomeMessage">
-                <div class="welcome-title">AI Programming Assistant</div>
+                <div class="solo-hero-banner" id="soloHeroBanner" role="button" tabindex="0">
+                    <span class="solo-hero-badge" id="soloHeroBadge">SOLO</span>
+                    <span class="solo-hero-banner-text" id="soloHeroBannerText">纯 AI 创作工作台 · 直接对话生成与修改 Scratch 工程与扩展</span>
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 6 15 12 9 18"></polyline></svg>
+                </div>
+                <div class="welcome-title">和 NeoWarp SOLO 一起工作</div>
                 <div class="welcome-subtitle">Configure an API in Settings to start<br>Supports project code context, streaming, reasoning</div>
             </div>
         </div>
@@ -6515,6 +7760,8 @@
         <div class="image-preview-bar" id="filePreviewBar" style="display:none;"></div>
 
         <div class="input-area" id="inputArea">
+            <!-- SOLO 场景分类胶囊（新对话时显示在输入卡片上方） -->
+            <div class="solo-quick-cats" id="soloQuickCats" role="tablist" aria-label="场景分类"></div>
             <div class="workflow-popup" id="workflowPopup" style="display:none;">
                 <div class="workflow-popup-header" id="workflowPopupHeader">选择工作流</div>
                 <div class="workflow-popup-list" id="workflowPopupList"></div>
@@ -6584,6 +7831,11 @@
                     <button class="dock-plus-btn" id="dockPlusBtn" title="添加附件" aria-label="添加附件">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>
                     </button>
+                    <button class="solo-pill-btn" id="soloModePill" type="button" title="选择工作流">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h6l2 3h8"></path><path d="M4 15h6l2 -3"></path><circle cx="19" cy="9" r="2"></circle><circle cx="19" cy="17" r="2"></circle></svg>
+                        <span id="soloModePillLabel">默认模式</span>
+                        <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                    </button>
                     <button class="image-upload-btn" id="fileUploadBtn" title="添加文件 (md/txt/pdf/csv)">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path>
@@ -6606,6 +7858,11 @@
                     aria-label="Message input"
                 ></textarea>
                 <div class="input-right-actions">
+                    <button class="solo-pill-btn solo-model-pill" id="soloModelPill" type="button" title="切换模型">
+                        <span class="solo-model-dot" id="soloModelDot"></span>
+                        <span id="soloModelPillLabel">模型</span>
+                        <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                    </button>
                     <button class="config-btn" id="configBtn" title="配置" aria-label="Config">
                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
                             <line x1="4" y1="21" x2="4" y2="14"></line>
@@ -6699,6 +7956,8 @@
                 </div>
             </div>
         </div>
+
+        <div class="solo-foot-note" id="soloFootNote">内容由 AI 生成，请核实关键信息</div>
 
         <div class="settings-overlay" id="settingsOverlay">
             <div class="settings-shell" id="settingsPanel" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
@@ -6873,6 +8132,36 @@
             </div>
         </div>
     </div> <!-- end settingsOverlay -->
+
+    <!-- SOLO：左下角头像与昵称自定义弹窗 -->
+    <div class="solo-profile-overlay" id="soloProfileOverlay" aria-hidden="true">
+        <div class="solo-profile-dialog" id="soloProfileDialog" role="dialog" aria-modal="true" aria-labelledby="soloProfileTitle">
+            <div class="solo-profile-head">
+                <span class="solo-profile-title" id="soloProfileTitle">自定义头像与昵称</span>
+                <button class="solo-profile-close" id="soloProfileClose" type="button" title="关闭" aria-label="关闭">×</button>
+            </div>
+            <div class="solo-profile-preview-row">
+                <div class="solo-account-avatar solo-profile-preview" id="soloProfilePreview">N</div>
+                <div class="solo-profile-preview-copy">
+                    <div class="solo-profile-preview-nick" id="soloProfilePreviewNick">NeoWarp 用户</div>
+                    <div class="solo-profile-hint" id="soloProfileHint">上传图片作为头像，或使用昵称首字</div>
+                </div>
+            </div>
+            <label class="solo-profile-label" id="soloProfileNickLabel" for="soloProfileNickInput">昵称</label>
+            <input class="solo-profile-input" id="soloProfileNickInput" type="text" maxlength="24" autocomplete="off" spellcheck="false" placeholder="输入昵称">
+            <div class="solo-profile-label" id="soloProfileAvatarLabel">头像</div>
+            <div class="solo-profile-actions-row">
+                <button class="solo-profile-btn" id="soloProfileUploadBtn" type="button">上传图片</button>
+                <button class="solo-profile-btn" id="soloProfileResetAvatar" type="button">恢复默认</button>
+                <input type="file" id="soloProfileFile" accept="image/*" hidden>
+            </div>
+            <div class="solo-profile-colors" id="soloProfileColors" role="radiogroup" aria-label="头像颜色"></div>
+            <div class="solo-profile-foot">
+                <button class="solo-profile-btn" id="soloProfileCancel" type="button">取消</button>
+                <button class="solo-profile-btn primary" id="soloProfileSave" type="button">保存</button>
+            </div>
+        </div>
+    </div>
 
     <div class="disclaimer-overlay" id="disclaimerOverlay">
         <div class="disclaimer-dialog">
@@ -7999,6 +9288,7 @@
     var pendingWorkflow = 'none';
     // "/" 弹窗状态
     var wfPopupOpen = false;
+    var wfPopupFromSlash = false;
     var wfPopupItems = [];
     var wfPopupIndex = 0;
     // 当前展示确认卡片的工作流卡（每会话一张，重建历史时恢复）
@@ -8758,6 +10048,468 @@
         updateAllText();
     }
 
+    // ══ NeoWarp SOLO 独立工作区文案与场景数据 ══
+    var SOLO_TEXT = {
+        zh: {
+            welcomeTitle: '和 NeoWarp SOLO 一起工作',
+            bannerReady: 'NeoWarp SOLO 纯 AI 工作台 · 直接对话生成与修改 Scratch 工程与扩展',
+            bannerSetup: '尚未配置 AI 模型，点击前往设置开始创作',
+            placeholder: '输入你的需求，或输入 "/" 选择工作流…',
+            footNote: '内容由 AI 生成，请核实关键信息',
+            noProject: '未选择工程',
+            pickProjectHint: '点击选择 .sb3 / .js 工程',
+            projectSb3: 'Scratch 工程',
+            projectJs: 'JavaScript 扩展',
+            projectLoadFailed: '工程加载失败，请重新选择',
+            defaultMode: '默认模式',
+            modeTooltip: '选择工作流',
+            tabAll: '任务',
+            tabSb3: '工程',
+            tabJs: '扩展',
+            searchPlaceholder: '搜索任务...',
+            searchClear: '清空',
+            sidebarCollapse: '收起侧栏',
+            sidebarSearch: '搜索任务',
+            navNew: '新建任务',
+            navProject: '打开工程',
+            navModels: '模型与工作流',
+            navStage: '舞台预览',
+            navPhone: '手机远程',
+            projectSection: '项目',
+            tasksSection: '任务',
+            newTask: '新建任务',
+            pickSb3: 'Scratch 工程 (.sb3)',
+            pickSb3Desc: 'AI 直接编辑积木、角色与变量',
+            pickJs: 'JavaScript 扩展 (.js)',
+            pickJsDesc: 'AI 直接读写源码文件',
+            modelUnset: '未配置模型',
+            modelUnsetSub: '点击配置 AI 模型',
+            modelConfiguredSub: '点击切换或配置模型',
+            modelPill: '模型',
+            emptyTasks: '暂无匹配的任务',
+            stageOpenFail: '请先选择一个 Scratch 工程',
+            phoneLabel: '远程控制',
+            footAiCheck: '内容由 AI 生成，请核实关键信息',
+            manageModels: '配置 API Key / 管理模型与渠道',
+            accountDefaultName: 'NeoWarp 用户',
+            accountProfileTooltip: '自定义头像与昵称',
+            profileTitle: '自定义头像与昵称',
+            profileHint: '上传图片作为头像，或使用昵称首字',
+            profileNick: '昵称',
+            profileNickPlaceholder: '输入昵称',
+            profileAvatar: '头像',
+            profileUpload: '上传图片',
+            profileResetAvatar: '恢复默认',
+            profileSave: '保存',
+            profileCancel: '取消',
+            profileClose: '关闭',
+            profileSaved: '头像与昵称已更新',
+            profileImageInvalid: '无法读取该图片，请换一张试试'
+        },
+        en: {
+            welcomeTitle: 'Work with NeoWarp SOLO',
+            bannerReady: 'NeoWarp SOLO pure-AI workspace · create and edit Scratch projects and extensions by chatting',
+            bannerSetup: 'No AI model configured yet — click to open settings and start',
+            placeholder: 'Describe what you want to build, or type "/" to pick a workflow…',
+            footNote: 'AI-generated content — please verify important information',
+            noProject: 'No project selected',
+            pickProjectHint: 'Click to choose a .sb3 / .js project',
+            projectSb3: 'Scratch project',
+            projectJs: 'JavaScript extension',
+            projectLoadFailed: 'Failed to load project — pick another file',
+            defaultMode: 'Default mode',
+            modeTooltip: 'Choose workflow',
+            tabAll: 'Tasks',
+            tabSb3: 'Projects',
+            tabJs: 'Extensions',
+            searchPlaceholder: 'Search tasks...',
+            searchClear: 'Clear',
+            sidebarCollapse: 'Collapse sidebar',
+            sidebarSearch: 'Search tasks',
+            navNew: 'New task',
+            navProject: 'Open project',
+            navModels: 'Models & workflow',
+            navStage: 'Stage preview',
+            navPhone: 'Mobile remote',
+            projectSection: 'Project',
+            tasksSection: 'Tasks',
+            newTask: 'New task',
+            pickSb3: 'Scratch project (.sb3)',
+            pickSb3Desc: 'AI edits blocks, sprites and variables directly',
+            pickJs: 'JavaScript extension (.js)',
+            pickJsDesc: 'AI reads and writes the source file directly',
+            modelUnset: 'No model configured',
+            modelUnsetSub: 'Click to configure an AI model',
+            modelConfiguredSub: 'Click to switch or configure models',
+            modelPill: 'Model',
+            emptyTasks: 'No matching tasks',
+            stageOpenFail: 'Select a Scratch project first',
+            phoneLabel: 'Remote control',
+            footAiCheck: 'AI-generated content — please verify important information',
+            manageModels: 'Configure API Key / manage models & providers',
+            accountDefaultName: 'NeoWarp User',
+            accountProfileTooltip: 'Customize avatar & nickname',
+            profileTitle: 'Customize avatar & nickname',
+            profileHint: 'Upload an image, or use the first character of your nickname',
+            profileNick: 'Nickname',
+            profileNickPlaceholder: 'Enter nickname',
+            profileAvatar: 'Avatar',
+            profileUpload: 'Upload image',
+            profileResetAvatar: 'Reset',
+            profileSave: 'Save',
+            profileCancel: 'Cancel',
+            profileClose: 'Close',
+            profileSaved: 'Avatar & nickname updated',
+            profileImageInvalid: 'Could not read that image, please try another one'
+        }
+    };
+
+    function soloLang() {
+        return (currentLocale || 'en').split('-')[0] === 'zh' ? 'zh' : 'en';
+    }
+
+    function soloT(key) {
+        var lang = soloLang();
+        var pack = SOLO_TEXT[lang] || SOLO_TEXT.en;
+        return pack[key] || SOLO_TEXT.en[key] || key;
+    }
+
+    // 新对话场景分类 + 对应快捷提示（点击分类切换下方快捷提示）
+    var SOLO_CATS = [
+        {
+            id: 'game',
+            name: { zh: '游戏创作', en: 'Games' },
+            icon: '<rect x="2.5" y="7" width="19" height="10" rx="4"></rect><line x1="7" y1="10" x2="7" y2="14"></line><line x1="5" y1="12" x2="9" y2="12"></line><circle cx="16" cy="11" r="1"></circle><circle cx="18.5" cy="13.5" r="1"></circle>',
+            prompts: {
+                zh: ['写一个接苹果小游戏', '做一个打砖块小游戏', '做一个迷宫冒险游戏'],
+                en: ['Make a catch-the-apples game', 'Make a brick-breaker game', 'Make a maze adventure game']
+            }
+        },
+        {
+            id: 'story',
+            name: { zh: '动画故事', en: 'Story' },
+            icon: '<rect x="3" y="5" width="18" height="14" rx="2.5"></rect><path d="M7 5v14M17 5v14M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4"></path>',
+            prompts: {
+                zh: ['做一个会说话的小猫动画', '做一个角色对话的故事', '让角色跟着音乐跳舞'],
+                en: ['Animate a talking cat', 'Make a dialogue story', 'Make characters dance to music']
+            }
+        },
+        {
+            id: 'tool',
+            name: { zh: '交互工具', en: 'Tools' },
+            icon: '<rect x="4" y="3" width="16" height="18" rx="2.5"></rect><rect x="8" y="7" width="8" height="4" rx="1"></rect><line x1="8" y1="15" x2="16" y2="15"></line><line x1="8" y1="18" x2="13" y2="18"></line>',
+            prompts: {
+                zh: ['做一个计算器', '做一个画画板', '做一个番茄钟计时器'],
+                en: ['Make a calculator', 'Make a drawing pad', 'Make a pomodoro timer']
+            }
+        },
+        {
+            id: 'extension',
+            name: { zh: 'JS 扩展', en: 'Extension' },
+            icon: '<polyline points="16 18 21 12 16 6"></polyline><polyline points="8 6 3 12 8 18"></polyline><line x1="14" y1="4" x2="10" y2="20"></line>',
+            prompts: {
+                zh: ['写一个获取天气的扩展', '写一个读写本地存储的扩展', '写一个网页交互扩展'],
+                en: ['Write a weather extension', 'Write a local storage extension', 'Write a web interaction extension']
+            }
+        },
+        {
+            id: 'optimize',
+            name: { zh: '性能优化', en: 'Optimize' },
+            icon: '<path d="M12 3a9 9 0 1 0 9 9"></path><path d="M12 7v5l3 2"></path><path d="M18 4l2 2-2 2"></path>',
+            prompts: {
+                zh: ['帮我优化工程性能', '整理工程里重复的脚本', '精简变量和列表命名'],
+                en: ['Optimize my project performance', 'Clean up duplicate scripts', 'Tidy variable and list names']
+            }
+        },
+        {
+            id: 'debug',
+            name: { zh: '调试修复', en: 'Debug' },
+            icon: '<circle cx="12" cy="13" r="5"></circle><path d="M12 8V5M8 6l-2-2M16 6l2-2M7 13H4M20 13h-3M8.5 17l-2 2.5M15.5 17l2 2.5"></path>',
+            prompts: {
+                zh: ['检查工程里的脚本逻辑错误', '修复积木不执行的问题', '看看为什么游戏结束不了'],
+                en: ['Check my project for logic bugs', 'Fix blocks that never run', 'Why does the game never end?']
+            }
+        }
+    ];
+    var soloActiveCat = 'game';
+    var soloChatFilter = 'all';
+    var soloSearchQuery = '';
+
+    function renderSoloCategories() {
+        var host = document.getElementById('soloQuickCats');
+        if (!host) return;
+        var lang = soloLang();
+        host.innerHTML = SOLO_CATS.map(function(cat) {
+            return '<button class="solo-cat' + (cat.id === soloActiveCat ? ' active' : '') +
+                '" type="button" role="tab" data-solo-cat="' + cat.id + '">' +
+                '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' +
+                cat.icon + '</svg><span>' + escapeHtml(cat.name[lang] || cat.name.en) + '</span></button>';
+        }).join('');
+    }
+
+    function updateSoloBanner() {
+        var el = document.getElementById('soloHeroBannerText');
+        if (!el) return;
+        var needsKey = !!(typeof configNeedsApiKey === 'function' && configNeedsApiKey() &&
+            currentConfig && !currentConfig.apiKey);
+        el.textContent = needsKey ? soloT('bannerSetup') : soloT('bannerReady');
+    }
+
+    function updateSoloSidebarProject() {
+        var nameEl = document.getElementById('soloSidebarProjectName');
+        if (!nameEl) return;
+        var subEl = document.getElementById('soloSidebarProjectSub');
+        var iconEl = document.getElementById('soloSidebarProjectIcon');
+        var card = document.getElementById('soloSidebarProject');
+        if (soloProject) {
+            nameEl.textContent = soloProject.name;
+            nameEl.classList.remove('empty');
+            nameEl.classList.toggle('load-error', !!soloLoadError);
+            if (subEl) {
+                subEl.textContent = soloLoadError ? soloT('projectLoadFailed') :
+                    (soloProject.type === 'js' ? soloT('projectJs') : soloT('projectSb3'));
+            }
+            if (iconEl) iconEl.classList.toggle('js', soloProject.type === 'js');
+            if (card) card.title = soloProject.path || soloProject.name;
+        } else {
+            nameEl.textContent = soloT('noProject');
+            nameEl.classList.add('empty');
+            nameEl.classList.remove('load-error');
+            if (subEl) subEl.textContent = soloT('pickProjectHint');
+            if (iconEl) iconEl.classList.remove('js');
+            if (card) card.title = '';
+        }
+    }
+
+    function updateSoloStaticTexts() {
+        function put(id, text) {
+            var el = document.getElementById(id);
+            if (el) el.textContent = text;
+        }
+        put('soloNavNewLabel', soloT('navNew'));
+        put('soloNavProjectLabel', soloT('navProject'));
+        put('soloNavModelsLabel', soloT('navModels'));
+        put('soloNavStageLabel', soloT('navStage'));
+        put('soloNavPhoneLabel', soloT('navPhone'));
+        put('soloTabAllLabel', soloT('tabAll'));
+        put('soloTabSb3Label', soloT('tabSb3'));
+        put('soloTabJsLabel', soloT('tabJs'));
+        put('soloProjectSectionLabel', soloT('projectSection'));
+        put('soloTasksSectionLabel', soloT('tasksSection'));
+        put('soloSidebarPickSb3Label', soloT('pickSb3'));
+        put('soloSidebarPickSb3Desc', soloT('pickSb3Desc'));
+        put('soloSidebarPickJsLabel', soloT('pickJs'));
+        put('soloSidebarPickJsDesc', soloT('pickJsDesc'));
+        put('soloFootNote', soloT('footNote'));
+        put('soloPhoneLabel', soloT('phoneLabel'));
+        var heroBadge = document.getElementById('soloHeroBadge');
+        if (heroBadge) heroBadge.textContent = 'SOLO';
+        var searchInput = document.getElementById('soloSearchInput');
+        if (searchInput) searchInput.placeholder = soloT('searchPlaceholder');
+        var searchClear = document.getElementById('soloSearchClear');
+        if (searchClear) { searchClear.title = soloT('searchClear'); searchClear.setAttribute('aria-label', soloT('searchClear')); }
+        var sidebarToggle = document.getElementById('soloSidebarToggle');
+        if (sidebarToggle) { sidebarToggle.title = soloT('sidebarCollapse'); sidebarToggle.setAttribute('aria-label', soloT('sidebarCollapse')); }
+        var searchToggle = document.getElementById('soloSearchToggle');
+        if (searchToggle) { searchToggle.title = soloT('sidebarSearch'); searchToggle.setAttribute('aria-label', soloT('sidebarSearch')); }
+        var newTaskBtn = document.getElementById('soloSidebarNewTask');
+        if (newTaskBtn) { newTaskBtn.title = soloT('newTask'); newTaskBtn.setAttribute('aria-label', soloT('newTask')); }
+        var modePill = document.getElementById('soloModePill');
+        if (modePill) modePill.title = soloT('modeTooltip');
+        var manageBtn = document.getElementById('openDesktopSettingsBtn');
+        if (manageBtn) {
+            var manageBtnLabel = document.getElementById('openDesktopSettingsBtnLabel');
+            if (manageBtnLabel) manageBtnLabel.textContent = soloT('manageModels');
+            manageBtn.title = soloT('manageModels');
+        }
+        if (messageInput) messageInput.placeholder = soloT('placeholder');
+        updateSoloBanner();
+        updateSoloSidebarProject();
+        renderSoloCategories();
+        updateSoloProfileDialogTexts();
+        applySoloProfile();
+    }
+
+    // ══ SOLO 左下角头像与昵称（本地持久化，可自定义） ══
+    var SOLO_PROFILE_KEY = 'neowarp_solo_profile_v1';
+    var SOLO_AVATAR_COLORS = [
+        'linear-gradient(135deg, #4c8df6, #7c5cf6)',
+        'linear-gradient(135deg, #f97316, #ef4444)',
+        'linear-gradient(135deg, #10b981, #14b8a6)',
+        'linear-gradient(135deg, #ec4899, #a855f7)',
+        'linear-gradient(135deg, #eab308, #f97316)',
+        'linear-gradient(135deg, #64748b, #475569)'
+    ];
+    var soloProfile = { name: '', avatar: '', color: SOLO_AVATAR_COLORS[0] };
+    var soloProfileDraft = null;
+
+    function loadSoloProfile() {
+        try {
+            var raw = localStorage.getItem(SOLO_PROFILE_KEY);
+            if (!raw) return;
+            var parsed = JSON.parse(raw);
+            if (!parsed || typeof parsed !== 'object') return;
+            soloProfile.name = typeof parsed.name === 'string' ? parsed.name.slice(0, 24) : '';
+            soloProfile.avatar = (typeof parsed.avatar === 'string' && parsed.avatar.indexOf('data:image/') === 0)
+                ? parsed.avatar : '';
+            if (typeof parsed.color === 'string' && SOLO_AVATAR_COLORS.indexOf(parsed.color) !== -1) {
+                soloProfile.color = parsed.color;
+            }
+        } catch (e) {}
+    }
+
+    function saveSoloProfileToStorage() {
+        try { localStorage.setItem(SOLO_PROFILE_KEY, JSON.stringify(soloProfile)); } catch (e) {}
+    }
+
+    function soloProfileNameOrDefault() {
+        return String(soloProfile.name || '').trim() || soloT('accountDefaultName');
+    }
+
+    function soloProfileInitial(name) {
+        var text = String(name || '').trim();
+        if (!text) return 'N';
+        try { return Array.from(text)[0].toUpperCase(); } catch (e) { return text.charAt(0).toUpperCase(); }
+    }
+
+    function renderSoloAvatarEl(el, name, avatar, color) {
+        if (!el) return;
+        el.textContent = '';
+        el.style.background = '';
+        el.style.backgroundImage = '';
+        el.style.backgroundSize = '';
+        el.style.backgroundPosition = '';
+        if (avatar) {
+            el.style.backgroundImage = 'url("' + String(avatar).replace(/"/g, '%22') + '")';
+            el.style.backgroundSize = 'cover';
+            el.style.backgroundPosition = 'center';
+        } else {
+            el.textContent = soloProfileInitial(name);
+            el.style.background = color || SOLO_AVATAR_COLORS[0];
+        }
+    }
+
+    function applySoloProfile() {
+        var name = soloProfileNameOrDefault();
+        renderSoloAvatarEl(document.getElementById('soloAccountAvatar'), name, soloProfile.avatar, soloProfile.color);
+        var nameEl = document.getElementById('soloAccountName');
+        if (nameEl) nameEl.textContent = name;
+    }
+
+    function renderSoloProfileColors() {
+        var host = document.getElementById('soloProfileColors');
+        if (!host || host.childNodes.length) return;
+        host.innerHTML = SOLO_AVATAR_COLORS.map(function(color, idx) {
+            return '<button class="solo-profile-color" type="button" role="radio" aria-checked="false"' +
+                ' data-color="' + escapeHtml(color) + '" style="background:' + color + ';"' +
+                ' title="' + escapeHtml(soloT('profileAvatar') + ' ' + (idx + 1)) + '"></button>';
+        }).join('');
+    }
+
+    function updateSoloProfileDialogTexts() {
+        function put(id, text) {
+            var el = document.getElementById(id);
+            if (el) el.textContent = text;
+        }
+        put('soloProfileTitle', soloT('profileTitle'));
+        put('soloProfileHint', soloT('profileHint'));
+        put('soloProfileNickLabel', soloT('profileNick'));
+        put('soloProfileAvatarLabel', soloT('profileAvatar'));
+        put('soloProfileUploadBtn', soloT('profileUpload'));
+        put('soloProfileResetAvatar', soloT('profileResetAvatar'));
+        put('soloProfileCancel', soloT('profileCancel'));
+        put('soloProfileSave', soloT('profileSave'));
+        var closeBtn = document.getElementById('soloProfileClose');
+        if (closeBtn) { closeBtn.title = soloT('profileClose'); closeBtn.setAttribute('aria-label', soloT('profileClose')); }
+        var nickInput = document.getElementById('soloProfileNickInput');
+        if (nickInput) nickInput.placeholder = soloT('profileNickPlaceholder');
+        var colorsHost = document.getElementById('soloProfileColors');
+        if (colorsHost) colorsHost.setAttribute('aria-label', soloT('profileAvatar'));
+        var avatarBtn = document.getElementById('soloAccountAvatar');
+        if (avatarBtn) { avatarBtn.title = soloT('accountProfileTooltip'); avatarBtn.setAttribute('aria-label', soloT('accountProfileTooltip')); }
+        var infoEl = document.getElementById('soloAccountInfo');
+        if (infoEl) { infoEl.title = soloT('accountProfileTooltip'); infoEl.setAttribute('aria-label', soloT('accountProfileTooltip')); }
+        if (soloProfileDraft) updateSoloProfilePreview();
+    }
+
+    function updateSoloProfilePreview() {
+        var draft = soloProfileDraft || soloProfile;
+        var preview = document.getElementById('soloProfilePreview');
+        var previewNick = document.getElementById('soloProfilePreviewNick');
+        var displayName = String(draft.name || '').trim() || soloT('accountDefaultName');
+        renderSoloAvatarEl(preview, displayName, draft.avatar, draft.color);
+        if (previewNick) previewNick.textContent = displayName;
+        var overlay = document.getElementById('soloProfileOverlay');
+        if (overlay) {
+            Array.prototype.forEach.call(overlay.querySelectorAll('.solo-profile-color'), function(btn) {
+                var active = btn.getAttribute('data-color') === draft.color;
+                btn.classList.toggle('active', active);
+                btn.setAttribute('aria-checked', active ? 'true' : 'false');
+            });
+        }
+    }
+
+    function openSoloProfileDialog() {
+        var overlay = document.getElementById('soloProfileOverlay');
+        if (!overlay) return;
+        soloProfileDraft = {
+            name: soloProfile.name,
+            avatar: soloProfile.avatar,
+            color: soloProfile.color
+        };
+        var nickInput = document.getElementById('soloProfileNickInput');
+        if (nickInput) nickInput.value = soloProfile.name || '';
+        renderSoloProfileColors();
+        updateSoloProfilePreview();
+        overlay.classList.add('open');
+        overlay.setAttribute('aria-hidden', 'false');
+        if (nickInput) setTimeout(function() { try { nickInput.focus(); } catch (e) {} }, 0);
+    }
+
+    function closeSoloProfileDialog() {
+        var overlay = document.getElementById('soloProfileOverlay');
+        if (overlay) {
+            overlay.classList.remove('open');
+            overlay.setAttribute('aria-hidden', 'true');
+        }
+        soloProfileDraft = null;
+        var fileInput = document.getElementById('soloProfileFile');
+        if (fileInput) fileInput.value = '';
+    }
+
+    function readSoloAvatarFile(file, callback) {
+        if (!file || !file.type || file.type.indexOf('image/') !== 0) {
+            showToast(soloT('profileImageInvalid'), 'error');
+            return;
+        }
+        var reader = new FileReader();
+        reader.onerror = function() { showToast(soloT('profileImageInvalid'), 'error'); };
+        reader.onload = function() {
+            var img = new Image();
+            img.onload = function() {
+                try {
+                    var size = 128;
+                    var canvas = document.createElement('canvas');
+                    canvas.width = size;
+                    canvas.height = size;
+                    var ctx = canvas.getContext('2d');
+                    var sw = img.naturalWidth || img.width || size;
+                    var sh = img.naturalHeight || img.height || size;
+                    var scale = Math.max(size / sw, size / sh);
+                    var dw = sw * scale;
+                    var dh = sh * scale;
+                    ctx.drawImage(img, (size - dw) / 2, (size - dh) / 2, dw, dh);
+                    callback(canvas.toDataURL('image/png'));
+                } catch (e) {
+                    showToast(soloT('profileImageInvalid'), 'error');
+                }
+            };
+            img.onerror = function() { showToast(soloT('profileImageInvalid'), 'error'); };
+            img.src = String(reader.result || '');
+        };
+        reader.readAsDataURL(file);
+    }
+
     // 欢迎页能力标签：轻量说明助手能做什么，取代原先的大号渐变图标
     var WELCOME_TAGS = [
         { key: 'welcomeTagProject', icon: '<path d="M3 7V5a2 2 0 0 1 2-2h3l2 2h9a2 2 0 0 1 2 2v1"></path><path d="M3 7h18v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>' },
@@ -8769,6 +10521,18 @@
     function renderWelcomeTags() {
         var host = document.getElementById('welcomeTags');
         if (!host) return;
+        if (IS_SOLO) {
+            var lang = soloLang();
+            var cat = SOLO_CATS.filter(function(c) { return c.id === soloActiveCat; })[0] || SOLO_CATS[0];
+            var prompts = (cat.prompts && (cat.prompts[lang] || cat.prompts.en)) || [];
+            host.innerHTML = prompts.map(function(prompt) {
+                return '<button type="button" class="welcome-tag solo-suggest" data-prompt="' + escapeHtml(prompt) + '">' +
+                    '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + cat.icon + '</svg>' +
+                    escapeHtml(prompt) +
+                    '</button>';
+            }).join('');
+            return;
+        }
         host.innerHTML = WELCOME_TAGS.map(function(tag) {
             return '<span class="welcome-tag">' +
                 '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + tag.icon + '</svg>' +
@@ -8783,9 +10547,9 @@
         var sidebarTitleEl = document.getElementById('sidebarTitle');
         if (sidebarTitleEl) sidebarTitleEl.textContent = t('sidebarTitle');
         var welcomeTitleEl = document.querySelector('.welcome-title');
-        if (welcomeTitleEl) welcomeTitleEl.textContent = t('welcomeTitle');
+        if (welcomeTitleEl) welcomeTitleEl.textContent = IS_SOLO ? soloT('welcomeTitle') : t('welcomeTitle');
         var welcomeSubtitleEl = document.querySelector('.welcome-subtitle');
-        if (welcomeSubtitleEl) welcomeSubtitleEl.innerHTML = t('welcomeSubtitle');
+        if (welcomeSubtitleEl) welcomeSubtitleEl.innerHTML = IS_SOLO ? '' : t('welcomeSubtitle');
         renderWelcomeTags();
         var settingsTitleEl = document.querySelector('.settings-title');
         if (settingsTitleEl) settingsTitleEl.textContent = settingsTab === 'usage' ? t('tabUsage') : (settingsTab === 'workflow' ? t('tabWorkflow') : (settingsTab === 'data' ? t('tabData') : t('modelSettings')));
@@ -8902,13 +10666,20 @@
         if (phoneMaxLabelEl) phoneMaxLabelEl.textContent = t('phoneMaxLabel');
         var phoneMaxUnlimitedEl = document.getElementById('phoneMaxUnlimited');
         if (phoneMaxUnlimitedEl) phoneMaxUnlimitedEl.textContent = t('phoneMaxUnlimited');
+        if (IS_SOLO) {
+            try { updateSoloStaticTexts(); } catch(e) { console.error('updateSoloStaticTexts error:', e); }
+        }
         renderConversationList();
         // 待办面板的兜底标题随语言刷新
         renderSidebarTodo();
     }
 
     function applyTheme(theme) {
-        if (theme === 'dark') {
+        if (IS_SOLO) {
+            // SOLO 独立软件固定暗色主题（与参考界面一致）
+            document.documentElement.classList.add('solo-mode');
+            document.documentElement.classList.add('dark-mode');
+        } else if (theme === 'dark') {
             document.documentElement.classList.add('dark-mode');
         } else {
             document.documentElement.classList.remove('dark-mode');
@@ -8951,7 +10722,10 @@
         } else {
             try { loadConfigs(); } catch(e) { console.error('loadConfigs error:', e); }
             try { loadUsage(); } catch(e) { console.error('loadUsage error:', e); }
-            try { setupDisclaimer(); } catch(e) { console.error('setupDisclaimer error:', e); }
+            // SOLO 独立软件打开后直接进入工作台，不弹首次使用免责提示
+            if (!IS_SOLO) {
+                try { setupDisclaimer(); } catch(e) { console.error('setupDisclaimer error:', e); }
+            }
             if (IS_SOLO) {
                 // SOLO 与 NeoWarp AI 共用页面，但按工程编号分项目存储只作用于 NeoWarp AI
                 try { loadConversations(); } catch(e) { console.error('loadConversations error:', e); }
@@ -9076,6 +10850,7 @@
             if (typeEl) typeEl.style.display = 'none';
             if (saveBtn) saveBtn.style.display = 'none';
         }
+        updateSoloSidebarProject();
         updateSoloStagePreview();
     }
 
@@ -9342,6 +11117,302 @@
                 });
             });
         }
+
+        // ══ SOLO 独立软件侧栏 / 欢迎区交互 ══
+        var sidebar = document.getElementById('sidebar');
+        function isNarrowScreen() {
+            return !!(window.matchMedia && window.matchMedia('(max-width: 860px)').matches);
+        }
+        function closeDrawerIfNarrow() {
+            if (sidebar && isNarrowScreen()) sidebar.classList.remove('open');
+        }
+        function openSidebar() {
+            if (!sidebar) return;
+            sidebar.classList.remove('collapsed');
+            if (isNarrowScreen()) sidebar.classList.add('open');
+        }
+        function toggleSoloSidebar() {
+            if (!sidebar) return;
+            if (isNarrowScreen()) {
+                sidebar.classList.remove('collapsed');
+                sidebar.classList.toggle('open');
+            } else {
+                sidebar.classList.remove('open');
+                sidebar.classList.toggle('collapsed');
+            }
+        }
+        var sidebarToggle = document.getElementById('soloSidebarToggle');
+        if (sidebarToggle) sidebarToggle.addEventListener('click', function(e) {
+            e.stopPropagation();
+            toggleSoloSidebar();
+        });
+        var reopenBtn = document.getElementById('soloReopenSidebar');
+        if (reopenBtn) reopenBtn.addEventListener('click', function(e) {
+            e.stopPropagation();
+            openSidebar();
+        });
+
+        // 任务搜索
+        var searchToggle = document.getElementById('soloSearchToggle');
+        var searchBox = document.getElementById('soloSearchBox');
+        var searchInput = document.getElementById('soloSearchInput');
+        var searchClear = document.getElementById('soloSearchClear');
+        if (searchToggle && searchBox) searchToggle.addEventListener('click', function(e) {
+            e.stopPropagation();
+            var willOpen = !searchBox.classList.contains('open');
+            searchBox.classList.toggle('open', willOpen);
+            if (willOpen && searchInput) setTimeout(function() { searchInput.focus(); }, 0);
+        });
+        if (searchInput) searchInput.addEventListener('input', function() {
+            soloSearchQuery = searchInput.value || '';
+            renderConversationList();
+        });
+        if (searchClear) searchClear.addEventListener('click', function(e) {
+            e.stopPropagation();
+            if (!searchInput) return;
+            searchInput.value = '';
+            soloSearchQuery = '';
+            renderConversationList();
+            searchInput.focus();
+        });
+
+        // 任务分类页签
+        var soloTabs = document.querySelectorAll('.solo-tab');
+        Array.prototype.forEach.call(soloTabs, function(tab) {
+            tab.addEventListener('click', function() {
+                soloChatFilter = tab.getAttribute('data-solo-filter') || 'all';
+                Array.prototype.forEach.call(soloTabs, function(other) {
+                    var active = other === tab;
+                    other.classList.toggle('active', active);
+                    other.setAttribute('aria-selected', active ? 'true' : 'false');
+                });
+                renderConversationList();
+            });
+        });
+
+        // 新建任务（导航项 / 任务区 + / Ctrl+N）
+        function startNewSoloTask() {
+            if (IS_REMOTE) return;
+            saveCurrentConversation();
+            createNewConversation();
+            closeDrawerIfNarrow();
+            if (messageInput) setTimeout(function() { messageInput.focus(); }, 0);
+        }
+        var navNew = document.getElementById('soloNavNew');
+        if (navNew) navNew.addEventListener('click', function(e) {
+            e.stopPropagation();
+            startNewSoloTask();
+        });
+        var sidebarNewTask = document.getElementById('soloSidebarNewTask');
+        if (sidebarNewTask) sidebarNewTask.addEventListener('click', function(e) {
+            e.stopPropagation();
+            startNewSoloTask();
+        });
+        if (window.SoloPreload.onNewChatShortcut) {
+            window.SoloPreload.onNewChatShortcut(function() { startNewSoloTask(); });
+        }
+
+        // 侧栏工程卡与工程选择菜单
+        var sideProject = document.getElementById('soloSidebarProject');
+        var sideMenu = document.getElementById('soloSidebarMenu');
+        function closeSideMenu() {
+            if (sideMenu) sideMenu.style.display = 'none';
+        }
+        if (sideProject) sideProject.addEventListener('click', function(e) {
+            e.stopPropagation();
+            if (!sideMenu) return;
+            sideMenu.style.display = sideMenu.style.display === 'none' ? '' : 'none';
+        });
+        var navProject = document.getElementById('soloNavProject');
+        if (navProject) navProject.addEventListener('click', function(e) {
+            e.stopPropagation();
+            closeDrawerIfNarrow();
+            if (!sideMenu) return;
+            sideMenu.style.display = '';
+        });
+        if (sideMenu) sideMenu.addEventListener('click', function(e) { e.stopPropagation(); });
+        var sidePickSb3 = document.getElementById('soloSidebarPickSb3');
+        if (sidePickSb3) sidePickSb3.addEventListener('click', function() { closeSideMenu(); pick('sb3'); });
+        var sidePickJs = document.getElementById('soloSidebarPickJs');
+        if (sidePickJs) sidePickJs.addEventListener('click', function() { closeSideMenu(); pick('js'); });
+        document.addEventListener('click', function() { closeSideMenu(); });
+
+        // 设置入口（导航 / 侧栏底部 / 欢迎横幅）
+        function openSoloSettings(tab) {
+            closeDrawerIfNarrow();
+            closeSideMenu();
+            try { setSettingsTab(tab || 'models'); } catch(e) {}
+            openSettings();
+        }
+        var navModels = document.getElementById('soloNavModels');
+        if (navModels) navModels.addEventListener('click', function(e) {
+            e.stopPropagation();
+            openSoloSettings('models');
+        });
+        var footSettings = document.getElementById('soloFootSettings');
+        if (footSettings) footSettings.addEventListener('click', function(e) {
+            e.stopPropagation();
+            openSoloSettings('models');
+        });
+
+        // 左下角头像与昵称自定义
+        loadSoloProfile();
+        applySoloProfile();
+        var avatarBtn = document.getElementById('soloAccountAvatar');
+        var infoBtn = document.getElementById('soloAccountInfo');
+        if (avatarBtn) avatarBtn.addEventListener('click', function(e) {
+            e.stopPropagation();
+            openSoloProfileDialog();
+        });
+        if (infoBtn) {
+            infoBtn.addEventListener('click', function(e) {
+                e.stopPropagation();
+                openSoloProfileDialog();
+            });
+            infoBtn.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    openSoloProfileDialog();
+                }
+            });
+        }
+        var profileOverlay = document.getElementById('soloProfileOverlay');
+        if (profileOverlay) profileOverlay.addEventListener('click', function(e) {
+            if (e.target === profileOverlay) closeSoloProfileDialog();
+        });
+        var profileClose = document.getElementById('soloProfileClose');
+        if (profileClose) profileClose.addEventListener('click', closeSoloProfileDialog);
+        var profileCancel = document.getElementById('soloProfileCancel');
+        if (profileCancel) profileCancel.addEventListener('click', closeSoloProfileDialog);
+        var profileDialog = document.getElementById('soloProfileDialog');
+        if (profileDialog) profileDialog.addEventListener('click', function(e) { e.stopPropagation(); });
+        var profileNickInput = document.getElementById('soloProfileNickInput');
+        if (profileNickInput) profileNickInput.addEventListener('input', function() {
+            if (!soloProfileDraft) return;
+            soloProfileDraft.name = profileNickInput.value.slice(0, 24);
+            updateSoloProfilePreview();
+        });
+        var profileColorsHost = document.getElementById('soloProfileColors');
+        if (profileColorsHost) profileColorsHost.addEventListener('click', function(e) {
+            var btn = e.target && e.target.closest ? e.target.closest('.solo-profile-color') : null;
+            if (!btn || !soloProfileDraft) return;
+            soloProfileDraft.color = btn.getAttribute('data-color') || SOLO_AVATAR_COLORS[0];
+            soloProfileDraft.avatar = '';
+            updateSoloProfilePreview();
+        });
+        var profileFile = document.getElementById('soloProfileFile');
+        var profileUpload = document.getElementById('soloProfileUploadBtn');
+        if (profileUpload && profileFile) profileUpload.addEventListener('click', function() {
+            profileFile.value = '';
+            profileFile.click();
+        });
+        if (profileFile) profileFile.addEventListener('change', function() {
+            var file = profileFile.files && profileFile.files[0];
+            if (!file) return;
+            readSoloAvatarFile(file, function(dataUrl) {
+                if (!soloProfileDraft) return;
+                soloProfileDraft.avatar = dataUrl;
+                updateSoloProfilePreview();
+            });
+        });
+        var profileReset = document.getElementById('soloProfileResetAvatar');
+        if (profileReset) profileReset.addEventListener('click', function() {
+            if (!soloProfileDraft) return;
+            soloProfileDraft.avatar = '';
+            updateSoloProfilePreview();
+        });
+        var profileSave = document.getElementById('soloProfileSave');
+        if (profileSave) profileSave.addEventListener('click', function() {
+            if (!soloProfileDraft) return;
+            soloProfile.name = String(soloProfileDraft.name || '').trim().slice(0, 24);
+            soloProfile.avatar = soloProfileDraft.avatar || '';
+            soloProfile.color = soloProfileDraft.color || SOLO_AVATAR_COLORS[0];
+            saveSoloProfileToStorage();
+            applySoloProfile();
+            closeSoloProfileDialog();
+            showToast(soloT('profileSaved'), 'success');
+        });
+        document.addEventListener('keydown', function(e) {
+            if (e.key === 'Escape' && soloProfileDraft) {
+                e.preventDefault();
+                closeSoloProfileDialog();
+            }
+        });
+        var heroBanner = document.getElementById('soloHeroBanner');
+        if (heroBanner) {
+            heroBanner.addEventListener('click', function() { openSoloSettings('models'); });
+            heroBanner.addEventListener('keydown', function(e) {
+                if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault();
+                    openSoloSettings('models');
+                }
+            });
+        }
+
+        // 舞台预览
+        var navStage = document.getElementById('soloNavStage');
+        if (navStage) navStage.addEventListener('click', function(e) {
+            e.stopPropagation();
+            closeDrawerIfNarrow();
+            if (!soloProject || soloProject.type !== 'sb3') {
+                showToast(soloT('stageOpenFail'), 'error');
+                return;
+            }
+            window.SoloPreload.openStageWindow().then(function(res) {
+                if (!res || !res.success) showToast((res && res.error) || soloT('stageOpenFail'), 'error');
+            }).catch(function(err) {
+                showToast(String((err && err.message) || err), 'error');
+            });
+        });
+
+        // 手机远程
+        var navPhone = document.getElementById('soloNavPhone');
+        if (navPhone) navPhone.addEventListener('click', function(e) {
+            e.stopPropagation();
+            closeDrawerIfNarrow();
+            if (typeof togglePhonePopover === 'function') togglePhonePopover();
+        });
+
+        // 场景分类胶囊 → 切换快捷提示
+        var quickCats = document.getElementById('soloQuickCats');
+        if (quickCats) quickCats.addEventListener('click', function(e) {
+            var btn = e.target && e.target.closest ? e.target.closest('.solo-cat') : null;
+            if (!btn) return;
+            var catId = btn.getAttribute('data-solo-cat');
+            if (!catId) return;
+            soloActiveCat = catId;
+            renderSoloCategories();
+            renderWelcomeTags();
+        });
+
+        // 快捷提示胶囊 → 填入输入框
+        var welcomeTagsHost = document.getElementById('welcomeTags');
+        if (welcomeTagsHost) welcomeTagsHost.addEventListener('click', function(e) {
+            var btn = e.target && e.target.closest ? e.target.closest('.solo-suggest') : null;
+            if (!btn || !messageInput) return;
+            var prompt = btn.getAttribute('data-prompt') || '';
+            messageInput.value = prompt;
+            try { messageInput.setSelectionRange(prompt.length, prompt.length); } catch(err) {}
+            autoResize();
+            updateSendBtn();
+            messageInput.focus();
+        });
+
+        // 工作流胶囊 → 工作流选择弹窗
+        var modePill = document.getElementById('soloModePill');
+        if (modePill) modePill.addEventListener('click', function(e) {
+            e.stopPropagation();
+            if (wfPopupOpen) closeWorkflowPopup();
+            else openWorkflowPopup();
+        });
+
+        // 模型胶囊 → 模型/思考强度面板
+        var modelPill = document.getElementById('soloModelPill');
+        if (modelPill) modelPill.addEventListener('click', function(e) {
+            e.stopPropagation();
+            if (configMenuOpen) closeConfigMenu();
+            else openConfigMenu();
+        });
 
         // 窗口重载后从主进程恢复当前工程状态
         window.SoloPreload.getState().then(function(state) {
@@ -9972,6 +12043,19 @@
             if (diff) return diff;
             return (b.createdAt || 0) - (a.createdAt || 0);
         });
+        // SOLO 侧栏：按工程类型页签与搜索关键词过滤任务列表
+        if (IS_SOLO) {
+            var query = String(soloSearchQuery || '').trim().toLowerCase();
+            ordered = ordered.filter(function(conv) {
+                if (soloChatFilter === 'sb3' || soloChatFilter === 'js') {
+                    if (!conv.project || conv.project.type !== soloChatFilter) return false;
+                }
+                if (!query) return true;
+                var title = String(conv.title || t('untitledChat')).toLowerCase();
+                var projName = (conv.project && conv.project.name) ? String(conv.project.name).toLowerCase() : '';
+                return title.indexOf(query) !== -1 || projName.indexOf(query) !== -1;
+            });
+        }
         ordered.forEach(function(conv) {
             var item = document.createElement('div');
             item.className = 'chat-item' + (conv.id === activeConversationId ? ' active' : '') + (conv.id === generatingConvId ? ' generating' : '');
@@ -10021,6 +12105,12 @@
             }
             list.appendChild(item);
         });
+        if (IS_SOLO && ordered.length === 0) {
+            var emptyHint = document.createElement('div');
+            emptyHint.className = 'chat-empty-hint';
+            emptyHint.textContent = soloT('emptyTasks');
+            list.appendChild(emptyHint);
+        }
         if (prevScrollTop) list.scrollTop = prevScrollTop;
     }
 
@@ -11351,10 +13441,26 @@
         var label = configModelDisplayName(currentConfig) || modelNameDisplayName(m) || 'Model';
         modelNameDisplay.textContent = label;
         modelShortDisplay.textContent = label.length > 8 ? label.substring(0, 7) + '\u2026' : (label || 'Model');
-        modelStatusDot.style.display = (currentConfig.apiKey || !configNeedsApiKey()) ? 'inline-block' : 'none';
+        var hasKey = !!(currentConfig.apiKey || !configNeedsApiKey());
+        modelStatusDot.style.display = hasKey ? 'inline-block' : 'none';
         updateSettingDot();
         updateImageUploadVisibility();
         updateThinkingControlVisibility();
+        if (IS_SOLO) {
+            // 左下角主文案留给可自定义的头像昵称；当前模型/配置状态显示在副标题
+            var accountSub = document.getElementById('soloAccountSub');
+            if (accountSub) {
+                accountSub.textContent = hasKey ? label : soloT('modelUnset');
+                accountSub.title = hasKey
+                    ? (providerDisplayName(currentConfig.provider) || soloT('modelConfiguredSub'))
+                    : soloT('modelUnsetSub');
+            }
+            var pillLabel = document.getElementById('soloModelPillLabel');
+            if (pillLabel) pillLabel.textContent = hasKey ? label : soloT('modelPill');
+            var pillDot = document.getElementById('soloModelDot');
+            if (pillDot) pillDot.style.display = hasKey ? '' : 'none';
+            updateSoloBanner();
+        }
     }
 
     function updateSettingDot() {
@@ -14357,7 +16463,8 @@
         var popup = document.getElementById('workflowPopup');
         if (!popup) return;
         var value = messageInput.value;
-        var query = value.charAt(0) === '/' ? value.slice(1) : '';
+        wfPopupFromSlash = value.charAt(0) === '/';
+        var query = wfPopupFromSlash ? value.slice(1) : '';
         wfPopupItems = wfPopupBuildItems(query);
         wfPopupIndex = 0;
         // 默认高亮"当前已选"项（若有）
@@ -14375,8 +16482,12 @@
     }
     function wfSelectWorkflow(mode) {
         closeWorkflowPopup();
-        messageInput.value = '';
-        autoResize();
+        // 通过输入框 "/" 触发时清掉开头的斜杠；通过底部胶囊选择时保留用户已输入的内容
+        if (wfPopupFromSlash && messageInput.value.charAt(0) === '/') {
+            messageInput.value = '';
+            autoResize();
+        }
+        wfPopupFromSlash = false;
         updateSendBtn();
         setPendingWorkflow(mode);
         if (mode === 'none') {
@@ -14436,6 +16547,14 @@
     function renderWorkflowChip() {
         var bar = document.getElementById('workflowChipBar');
         if (!bar) return;
+        if (IS_SOLO) {
+            var soloPill = document.getElementById('soloModePill');
+            var soloPillLabel = document.getElementById('soloModePillLabel');
+            if (soloPill) soloPill.classList.toggle('active', pendingWorkflow !== 'none');
+            if (soloPillLabel) {
+                soloPillLabel.textContent = pendingWorkflow === 'none' ? soloT('defaultMode') : wfName(pendingWorkflow);
+            }
+        }
         if (pendingWorkflow === 'none') {
             bar.style.display = 'none';
             return;
@@ -15206,6 +17325,12 @@
                 if (code.projectId) adoptNeoWarpAIProjectId(code.projectId);
             }
             return projectSnapshotCache;
+        }).catch(function() {
+            // 读取工程失败（例如 SOLO 尚未选择工程、后台编辑器不可用）不应中断本轮对话；
+            // 清空缓存后由 buildProjectContext 按当前工程状态决定注入内容
+            projectCodeCache = projectSnapshotCache = null;
+            extensionBlocksCache = '';
+            return null;
         });
     }
 
@@ -18633,14 +20758,17 @@
         window.addEventListener('resize', updateInputDockState);
         updateInputDockState();
 
+        var soloModelPill = document.getElementById('soloModelPill');
         document.addEventListener('click', function(e) {
-            if (modelDropdownOpen && !modelDropdown.contains(e.target) && e.target !== modelSelectBtn && !modelSelectBtn.contains(e.target)) closeModelDropdown();
-            if (configMenuOpen && configMenu && !configMenu.contains(e.target) && e.target !== configBtn && !configBtn.contains(e.target)) closeConfigMenu();
+            var inSoloPill = !!(soloModelPill && (e.target === soloModelPill || soloModelPill.contains(e.target)));
+            if (modelDropdownOpen && !modelDropdown.contains(e.target) && e.target !== modelSelectBtn && !modelSelectBtn.contains(e.target) && !inSoloPill) closeModelDropdown();
+            if (configMenuOpen && configMenu && !configMenu.contains(e.target) && e.target !== configBtn && !configBtn.contains(e.target) && !inSoloPill) closeConfigMenu();
             if (dockAttachOpen && dockAttachMenu && !dockAttachMenu.contains(e.target) && e.target !== dockPlusBtn && !dockPlusBtn.contains(e.target)) closeDockAttachMenu();
             // 点击输入区以外的地方关闭 "/" 工作流弹窗
             if (wfPopupOpen) {
                 var popupEl = document.getElementById('workflowPopup');
-                if (popupEl && !popupEl.contains(e.target) && e.target !== messageInput) closeWorkflowPopup();
+                var inModePill = !!(e.target && e.target.closest && e.target.closest('#soloModePill'));
+                if (popupEl && !popupEl.contains(e.target) && e.target !== messageInput && !inModePill) closeWorkflowPopup();
             }
         });
         var wfChipClearBtn = document.getElementById('workflowChipClear');

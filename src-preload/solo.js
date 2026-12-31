@@ -61,8 +61,14 @@ contextBridge.exposeInMainWorld('AIAssistantPreload', {
 
 // SOLO 专属能力：选择/切换工程、查询当前工程、保存 sb3 工程
 contextBridge.exposeInMainWorld('SoloPreload', {
+  // 平台标记：页面据此启用自绘标题栏留白（Windows 使用 titleBarOverlay）
+  isWindows: process.platform === 'win32',
   getState: () => ipcRenderer.invoke('solo-get-state'),
   pickProject: (type) => ipcRenderer.invoke('solo-pick-project', type),
+  // Ctrl+N 新建对话任务（主进程拦截通用快捷键后转发过来）
+  onNewChatShortcut: (callback) => {
+    ipcRenderer.on('solo-shortcut-new-chat', () => callback());
+  },
   // 会话切换：按对话记录的路径恢复工程 / 清空工作区
   adoptProject: (payload) => ipcRenderer.invoke('solo-adopt-project', payload),
   clearProject: () => ipcRenderer.invoke('solo-clear-project'),

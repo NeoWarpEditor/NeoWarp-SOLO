@@ -1,19 +1,17 @@
-[中文](README.md) | [English](README_en.md)
-
 <div align="center">
 
-<img src="art/icon.png" width="140" alt="NeoWarp Logo"/>
+<img src="art/icon.png" width="128" alt="NeoWarp SOLO icon" />
 
-# NeoWarp
+# NeoWarp SOLO
 
-**A full-featured Scratch editor based on [TurboWarp Desktop](https://github.com/TurboWarp/desktop)**
+**A pure-AI creation workspace for Scratch projects and JavaScript extensions**
 
-While keeping TurboWarp's high-performance compiler and extension ecosystem, NeoWarp adds an AI programming assistant, multiplayer collaboration, mobile programming, multi-device handoff, a full suite of productivity tools, and a much more modern look.
+[![Version](https://img.shields.io/badge/version-1.0.0-blue.svg)](https://github.com/NeoWarpEditor/NeoWarp-SOLO/releases)
+[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-blue.svg)](LICENSE)
+[![Electron](https://img.shields.io/badge/Electron-41-47848F?logo=electron&logoColor=white)](https://www.electronjs.org/)
+![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-brightgreen)
 
-![License](https://img.shields.io/badge/License-GPL--3.0-blue)
-![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)
-![Electron](https://img.shields.io/badge/Electron-41-47848F)
-![Based on](https://img.shields.io/badge/Based%20on-TurboWarp%20Desktop-ff4c4c)
+[简体中文](./README.md) · [English](./README_en.md)
 
 </div>
 
@@ -21,248 +19,187 @@ While keeping TurboWarp's high-performance compiler and extension ecosystem, Neo
 
 ## Introduction
 
-**NeoWarp** is an offline Scratch 3 editor built with Electron, based on [TurboWarp/desktop](https://github.com/TurboWarp/desktop).
-It fully inherits TurboWarp's core capabilities — the JS / Wasm compiler, hundreds of extensions, the Addon system, the Packager, dark mode, and more — and builds on top of them with major enhancements for **AI-assisted creation**, **multiplayer collaboration**, **workflow**, and **visual experience**.
+**NeoWarp SOLO** is the pure-AI standalone edition of the NeoWarp family. It opens directly into a single chat workspace with no traditional block editor UI. Describe what you want in natural language: the AI reads the project context, writes and modifies block scripts or JavaScript source code, and runs the result in a detached stage window for verification.
 
-Great for:
+- **Scratch projects (`.sb3` / `.np1`)** — Backed by a hidden TurboWarp editor and VM. The AI reads and writes scripts, sprites, costumes, sounds, variables, lists and extensions through a structured block DSL.
+- **JavaScript extensions (`.js`)** — The AI reads and edits extension source directly, supporting full-file rewrites and localized replacements, with a syntax check before every write.
+- **Detached stage window** — Pop the stage out into its own window with green flag / pause / stop controls, variable and list monitors (normal / large / slider) and ask-and-wait input, so chatting and running never get in each other's way.
 
-- Users who need to write and run Scratch projects offline
-- Creators who want AI assistance for writing and modifying block scripts
-- Small teams and classrooms that need multi-device, multi-person co-creation
-- Users who want to move projects between phone and desktop quickly, or try their work on a phone
-- Users who want a more polished editor look and interaction
+Built on TurboWarp (scratch-gui) and the NeoWarp desktop foundation, released under GPL-3.0.
 
----
+## Features
 
-## Feature Overview
+### AI Chat Workspace
 
-### AI Assistant (NeoWarp AI)
+- **Task sidebar** — Start new tasks (`Ctrl+N`), search tasks, and filter by Tasks / Projects / Extensions. Each task keeps its own conversation and project link, and restores the project state when you switch back.
+- **Scenario templates** — Categories for games, stories, interactive tools, JS extensions, performance tuning and debugging, each with ready-made starter prompts.
+- **Model configuration** — Built-in providers: OpenAI, DeepSeek, Zhipu GLM, Kimi (Moonshot), Google Gemini, Huawei Pangu, Qwen, Anthropic, Ollama and Custom, with OpenAI / Anthropic / Ollama API formats, custom context limits and thinking levels. Add, edit, delete and test models right in the SOLO settings "Models" page, or open the full desktop settings window from there.
+- **Workflows** — Pick Plan (draft a plan document first, then execute step by step after confirmation), Spec (generate spec / tasks / checklist documents, then execute), or Goal (define a completion condition and auto-continue until it is met) from the input's `/` menu or mode pill. Workflow document output directory is configurable.
+- **Chat experience** — Streaming output, chain-of-thought display, tool call cards, todo cards (`plan_todos` / `update_todo`), clarification cards (`ask_user`), context usage display with automatic compaction, and token usage statistics (today / last 7 days / last 30 days charts plus per-model breakdown).
+- **Data export** — Export a recent conversation as JSONL (including metadata, messages and tool results) from the "Data" settings page.
+- **Attachments** — Add `.md` / `.txt` / `.pdf` / `.csv` files and images through the input's `+` menu (image attachments require a vision-capable model).
+- **Personalization** — Customize the bottom-left avatar and nickname locally (initials or an uploaded image). UI available in Chinese and English.
 
-An AI programming assistant deeply integrated with the editor through a dedicated window:
+### Scratch Project Editing (`.sb3` / `.np1`)
 
-- **51 built-in tools**: read the project structure, add / remove / modify block scripts, manage costumes / sounds / variables / lists, install and hot-load custom extensions, click the green flag, read the runtime state, take stage screenshots (including full screenshots with variable / list displays and the ask prompt box), reposition variable / list displays, set variable display modes (normal / large / slider), search the web, and more
-- **Custom block DSL**: the AI describes block scripts as `opcode argument` text, which is validated against the editor's opcode schema before being applied — supporting incremental add, insert, replace a whole script, wrap existing blocks in a loop, input and dropdown modification, and deletion, so changes land on exactly the right blocks. A batch of operations is applied only after all of it passes validation, every change comes with a before / after view of the affected scripts, and new scripts are placed in free space on the workspace
-- **Project snapshot**: before every turn the AI receives the current state of the whole project in the same DSL it uses to write blocks, with an id on every block that it can refer to; the snapshot has a size limit, and very large projects are summarized
-- **One-click undo of AI changes**: every AI edit is journaled per unit (script, variable, sprite property, ...), so undo reverts only what the AI changed and keeps whatever you edited yourself afterwards
-- **Multimodal support**: send stage screenshots (plain, or full screenshots with variable / list displays, sliders and the ask prompt box) so the model can "see" how the project runs; attach images and `.md` / `.txt` / `.pdf` / `.csv` files
-- **Built-in web search**: aggregated from DuckDuckGo / Bing / Wikipedia
-- **Add assets from URL**: add costumes and sprites directly from an image URL
-- **Todo integration**: complex tasks are automatically broken into step cards whose progress updates in real time
-- Multi-conversation management, reasoning display, streaming output, one-click "Apply" for JSON blocks, usage and context-composition statistics, and a thinking-effort slider
+- **Block DSL** — The AI edits projects with the `execute_operations` tool. Scripts are written as `opcode arg ...` text DSL, and the block dictionary is generated from the editor's opcode schema so it never drifts from the executor.
+- **Incremental operations** — Add scripts, insert blocks into existing scripts, modify inputs / dropdowns, replace scripts, wrap blocks, delete blocks / scripts, duplicate scripts, add / delete comments and more. An entire batch is validated before anything is applied; `dryRun` is supported, and every applied change returns a before/after script diff.
+- **Full project coverage** — Add, remove and edit sprites and their properties; switch costumes and backdrops; draw and import SVG costumes or backdrops; add assets from URLs; create, read and modify variables and lists; search and install extensions, develop custom extensions at runtime, and read extension block dictionaries.
+- **Run and verify** — Run / stop the project, read runtime state (variables, lists, sprite positions, timer, ask answers, etc.), capture stage screenshots (including variable monitors and ask-input overlays), and pass screenshots to vision-capable models to inspect the result.
+- **Safe write-back** — Changes are written back to the original file in its original format (`.sb3` or `.np1`). A `<filename>.bak` backup is left in the same directory before the first overwrite. Closing with unsaved changes prompts for confirmation, and saving is refused when the project failed to load so an empty project never overwrites the source file.
+- **New projects** — With no project selected, just describe what you want: the AI decides the type and creates a new `.sb3` or `.js` project on the Desktop, then continues editing.
 
-### NeoWarp SOLO
+### JavaScript Extensions (`.js`)
 
-A "pure AI" workspace with no traditional editor UI:
+- The AI reads and edits extension source with `read_js_file`, `edit_js_file` and `write_js_file`. `edit_js_file` replaces only one matching passage (best for small changes), while `write_js_file` is for first drafts or complete rewrites.
+- Every write is syntax-checked and saved to disk immediately.
+- With no project selected, the AI can also create a new `.js` extension file on the Desktop with a starter skeleton.
 
-- Give AI instructions directly on a `.sb3`, `.np1` or JavaScript extension project; a hidden editor in the background provides the VM and tool support
-- A standalone stage popup with green flag / pause / stop controls, variable monitors (normal / large / slider), and the project's "ask and wait" prompt box
-- Click Save to write the changes back to the original file, in the file's own format; before overwriting for the first time a `.bak` backup is kept next to it. Closing the window with unsaved changes asks for confirmation, and a project file that failed to load is never saved over
-- JavaScript projects support partial edits: only the specified passage of code is replaced, and the syntax is checked before writing
+### Undo AI Changes
 
-### Collaboration
+- AI changes are tracked per conversation. "Undo AI changes" reverts only what the AI changed in that conversation; anything you edited manually afterwards is kept exactly as it is now.
+- Scratch projects are reverted per block script / variable / sprite property; JavaScript projects use a write log.
 
-- **Host / Join**: one side opens a room (default port 8080, room password required); other devices join by address, or **automatically discover** rooms on the same LAN
-- **Permission control**: the host configures guest permissions such as "add extensions / delete extensions / delete sprites"
-- **Live chat**: a built-in iOS-style chat area, so you can communicate without leaving the editor
-- **Real-time project sync**: changes from any participant sync to everyone instantly
-- **Stable connection**: PBKDF2 challenge-response authentication (the password never leaves the machine and every handshake uses a single-use nonce), heartbeat detection, auth timeouts, and oversize-frame protection
+### Detached Stage Window
 
-> Collaboration runs over plain `ws://` on the local network, without transport encryption. Authentication keeps the password off the wire and makes captured handshakes non-replayable, but anyone who records a handshake can still brute-force weak passwords offline at PBKDF2 cost. Use a long random passphrase and only collaborate on trusted networks.
+- Pop the stage out from "Stage preview" in the sidebar or the stage preview area; the window aspect ratio fits the stage frame automatically.
+- Green flag / pause / stop controls, variable monitors (normal / large / slider) and list monitors, plus ask-and-wait input boxes with answers routed back to the project.
 
-### Mobile Programming
+### Extensions and Local Assets
 
-- **Connect by QR code**: the AI assistant generates a QR code; scan it and your phone's browser gets **exactly the same** AI chat interface as the desktop
-- **Desktop as the single source of truth**: conversations, streaming output and command execution on the phone sync to the desktop editor in real time — send block commands to your project without leaving the couch
-- **Mobile preview**: the current project is served over LAN (default port 8601) as a standalone player; scan the code to try it on your phone
+- **Extension ecosystem** — Inherits TurboWarp's extension system. The AI can search and install extensions, load extensions for the current project, read extension block dictionaries, and develop and load custom JavaScript extensions at runtime. The AI can only delete extensions it added itself.
+- **Expands local extension directory (`nw-expands://`)** — Packaged builds scan the `Expands/` directory next to the executable and the `Expands/` directory in user data, listing local extensions in the extension library.
 
-### Multi-device Handoff
+### Phone Remote
 
-- **Phone → desktop**: the Home "Multi-device" panel shows a QR code; NeoWarp mobile scans it to send a `.sb3` project or `.js` extension to the desktop. Once you approve, the file is saved to `Downloads/NeoWarp Handoff` and opened in the matching editor
-- **Desktop → phone**: Editor "More → Handoff" (or the Extension Editor's "Handoff" button) saves the current project / extension first, then shows a QR code for the phone to download
-- **QR code is the session**: only the QR code is shown, never a URL; the token is bound to the initiating device, expires after 10 minutes, dies when the panel closes, and cannot be taken over by another device
-- **Approval both ways**: phone uploads require explicit desktop confirmation, and a declined device cannot retry for 60 seconds; the first download from each device also needs desktop approval
-- **Large-file safe**: private LAN origins only; uploads / downloads resume after interruption, with optional SHA-256 verification — files that fail verification are never written to disk
-
-### Home
-
-The app's landing page and launcher:
-
-- Quick actions: NeoWarp SOLO, new project / new extension, open file, image editor, host / join collaboration, multi-device handoff
-- Recent projects list and a time-of-day greeting
-- Customizable home logo, text and background image (in Desktop Settings)
-
-### Extension Editor
-
-A built-in IDE for extension developers:
-
-- Multi-tab JavaScript editor based on **Monaco** (the VS Code kernel), with a NeoWarp extension template
-- One-click "Add to Project" (injects into any open editor window) or save to the "My Extensions" library
-- A dockable **AI panel** that can pop out, helping you write and debug TurboWarp extensions; a "Let AI edit code directly" switch and partial replacement apply edits automatically (Ctrl+Z to undo)
-- **Blocks preview**: parses the block definitions from the extension's `getInfo()` and renders them with real block styling in the sidebar or a separate window, with one-click refresh after edits
-
-### Image Editor
-
-A standalone, Photoshop-style layered image editor: a menu bar, a tool options bar and a status bar, with 14 tools on the left (Move, Marquee, Lasso, Magic Wand, Crop, Eyedropper, Brush, Eraser, Paint Bucket, Gradient, Type, Shape, Zoom, Hand) and Color, Layers, History, Adjustments, Filters and Properties panels on the right.
-
-- **Layers**: raster / shape / text / adjustment layers, 16 blend modes, opacity, visibility and locking, thumbnails, double-click to rename, plus new / duplicate / delete / rasterize / merge down / reorder
-- **Adjustments & filters**: non-destructive adjustments (brightness / contrast / saturation / hue / blur / grayscale / sepia / invert) with presets, and destructive filters (Gaussian blur / sharpen / mosaic / noise / emboss / find edges / threshold / posterize / sepia / black & white)
-- **Selections**: rectangular marquee, lasso and magic wand with add / subtract / inverse / feather and animated marching ants
-- **Transform & image**: free transform (scale / rotate), image size, canvas size (9-point anchor), rotate 90°/180°, flip horizontal / vertical, crop to selection, flatten image
-- **Color**: HSV picker with HEX / RGB inputs and swatches, foreground / background colors with quick swap
-- **History**: named, step-based undo / redo you can jump to by clicking any step
-- **Export to a Scratch project**: when a Scratch project is open, an "Export to Scratch Project" entry appears in the menu bar — pick a project and one of its sprites to import the image as a costume, or import it directly as a new sprite
-- Open and export PNG / JPG / WebP — via the system file dialog on desktop and the File System Access API / download in the web build
-- **AI image assistant**: edit the image directly in natural language with 19 built-in tools (add / delete / reorder / update layers, shapes & text, brush strokes, area erase / fill, color & filter adjustments, crop, undo / redo, flatten, and more), with streaming chat and tool calls; switch models right from the panel header, sharing the AI Assistant's model config
-
-### Productivity Tool Windows
-
-- **Todo List**: lightweight todos with OS notification reminders
-- **Project Analysis**: a donut chart of block-category usage, complexity / code-quality / health scores, exportable as an image
-- **Task Manager**: live system CPU / memory graphs plus a per-sprite CPU usage ranking
-- **Detached Stage**: pop the stage out into its own window (2x scaling, input forwarded) for dual-screen demos and debugging
-- **Data Preview**: preview `data:` URLs produced by running projects in a small popup window
-
-### Editor Visuals & Personalization (deep customizations over upstream)
-
-- **Adjustable block corner radius**, applied live at runtime; round extension checkboxes
-- **Custom background images for the code area and the stage area**
-- **Enhanced full-screen stage**: the menu bar stays available in full screen, and the green flag / pause / stop / exit-full-screen buttons stack vertically just outside the stage's top-left corner instead of covering it
-- **"Unlimited canvas drawing"** option (removes the paint editor's canvas size limit)
-- **Pinning** and right-click context menus in asset libraries
-- **Add sprites / costumes from URL** (local paths supported, full-width punctuation auto-corrected, format detected by magic bytes)
-- Paint editor enhancements: **smart alignment guides**, new shape tools (arrow, double arrow, heart, trapezoid, triangle), and an adjustable rounded-rectangle corner radius & curvature
-- A full **"liquid glass" UI**: the Home, AI Assistant, Todo List, Task Manager and other windows use frosted-glass surfaces with transition animations
-
-### AI Model Support
-
-- Supports **OpenAI / Anthropic / Ollama / custom** API formats, with presets and brand detection for DeepSeek, Zhipu GLM, Kimi, Google Gemini, Qwen, Huawei Pangu, SenseNova, MiniMax, Tencent Hunyuan, NVIDIA, StepFun and more; the model picker groups by provider and shows brand marks
-- API keys are stored only in the local `tw_config.json`; AI requests are proxied through the main process and never touch a third-party server
-- The AI Assistant / SOLO / Extension Editor / Image Editor **share one model configuration**, managed centrally in Desktop Settings; the Image Editor can also switch models from its panel
-
-### Compatibility & Ecosystem
-
-- Everything from TurboWarp is preserved: the **JS / Wasm compiler**, dark mode, the **Addon system**, the **Packager** (bundled offline; packages projects to HTML / ZIP / EXE and more), and all official extensions
-- Extension documentation, asset libraries and the packager are all **localized offline**
-- **NeoWarp Expands local extension library**: custom extensions placed in the `Expands/` directory are served via the `nw-expands://` protocol and appear under the "NeoWarp" tab of the extension library (a Punycode conversion extension is included as an example)
+- "Phone remote" in the sidebar shows a QR code. Scan it from a phone on the same LAN to open the same SOLO chat interface in a browser, follow streaming output and task status in real time, and send remote commands.
+- The QR URL only carries a short-lived one-time pairing code exchanged for an `HttpOnly` + `SameSite=Strict` session cookie, never entering browser history or page scripts. All routes verify LAN source IPs; the command channel uses a whitelist and rate limiting; the maximum number of connections can be configured from the QR panel.
+- The desktop is the single source of truth: model calls, tool execution and conversation storage happen only on the desktop, while the phone only displays state and sends controlled commands. Traffic uses LAN HTTP, so only use it on trusted networks.
 
 ### Desktop Integration
 
-- Daily update check (GitHub Releases, can be disabled); the update dialog includes release notes
-- **Discord Rich Presence**: show the current project name and session time in Discord
-- Recent projects (one click to reopen from Home)
-- Desktop Settings: light / dark / system theme, camera & microphone selection, hardware acceleration, background throttling, CORS bypass, spellchecker, and more
+- Single instance. On Windows the app uses a custom title bar with native window controls and a fixed dark theme.
+- Every startup path (cold start, file association, command line, second instance) opens only the SOLO window, and `.sb3`, `.np1` or `.js` files passed via command line / "Open with" are mounted directly into the workspace.
+- macOS keeps the basic application menu (About, Hide, Quit, Edit, Window).
 
----
+## Download
 
-## File Formats
+Get the latest release (currently **v1.0.0**) from the [Releases](https://github.com/NeoWarpEditor/NeoWarp-SOLO/releases) page:
 
-Natively opens / associates with the following formats:
-
-| Extension | Description |
+| Platform | Formats |
 | --- | --- |
-| `.np1` | NeoWarp Project (uncompressed, **default save format**) |
-| `.npnp` | NeoWarp Encrypted Project (AES-256-GCM + PBKDF2 password encryption) |
-| `.viewsb3` | NeoWarp View-only Project (encrypted, view-only, for sharing and showcase) |
-| `.sb3` | Scratch 3 Project |
-| `.js` | NeoWarp Extension (opened by the Extension Editor) |
+| Windows | NSIS installer / portable (x64) |
+| macOS | Universal DMG |
+| Linux | `deb` / `AppImage` / `tar.gz` |
 
----
+## Quick Start
 
-## Architecture & Security
-
-- The editor, Home, AI Assistant, Collaboration, SOLO and **20+ other windows** are all loaded through `tw-*` custom protocols, decoupled from the main process; the local asset library (`tw-library`) and extension gallery (`tw-extensions`) are bundled Brotli-compressed and work offline
-- The **Electron sandbox** is enabled process-wide, webviews are disabled, and sensitive permissions (clipboard / notifications, etc.) are approved per window
-- AI requests are proxied through the main process (`tw-ai-proxy`, bypassing CORS); keys never leave the machine
-- The handoff server (`handoff-server.js`) starts on demand on a random port and only accepts private-network origins; tokens are compared in constant time, expire after 10 minutes, and both authentication and handoff requests are rate-limited
-
----
-
-## Download & Installation
-
-Please visit the project's [Releases](https://github.com/NeoWarpEditor/NeoWarp/releases) page to download the package matching your system:
-
-| Platform | Package |
-| --- | --- |
-| **Windows** | `NeoWarp-Setup-x.y.z-x64.exe` (NSIS installer) / `NeoWarp Portable x.y.z x64.exe` (portable, unzip and run) |
-| **macOS** | `NeoWarp-Setup-x.y.z.dmg` (Universal, dark mode supported) |
-| **Linux** | `NeoWarp-linux-x64-x.y.z.deb` / `.AppImage` / `.tar.gz` |
-
-> Since this project is a personal secondary-development work, its release channels and signing policy may differ from upstream TurboWarp — please refer to the actual published Releases.
-
----
-
-## Mobile Versions
-
-NeoWarp's mobile clients:
-
-- **NeoWarp for Android**: [NeoWarpEditor/NeoWarp-for-Android](https://github.com/NeoWarpEditor/NeoWarp-for-Android)
-- **NeoWarp for HarmonyOS**: [NeoWarpEditor/NeoWarp-for-HarmonyOS](https://github.com/NeoWarpEditor/NeoWarp-for-HarmonyOS)
-
----
+1. Launch NeoWarp SOLO — it opens straight into the chat workspace.
+2. Click "Models & workflows" in the sidebar or the settings button at the bottom-left, then "Add model" in the "Models" page. Pick a provider, fill in the model and API key (for custom endpoints enter the request URL and API format), click "Test connection" and save.
+3. Click the project card in the sidebar or "Open project" to choose an existing `.sb3` / `.np1` project or `.js` extension. Alternatively click "New task" and describe what you want — the AI can create a new project on the Desktop for you.
+4. Describe the features you want in the chat. The AI reads the project context and edits step by step using tools. For complex tasks, use todo cards or the Plan / Spec / Goal workflows.
+5. Click "Stage preview" to open the detached stage window and run the project. When a Scratch project looks right, save it back to the original file (JavaScript files are saved as soon as they are written).
 
 ## Building from Source
 
+### Requirements
+
+- **Node.js** ≥ 22 (CI uses 24), npm
+- Build artifacts on the matching platform (Windows installers on Windows, DMG on macOS, deb / AppImage / tar.gz on Linux) for best results
+
+### Steps
+
 ```bash
-git clone --recursive https://github.com/NeoWarpEditor/NeoWarp.git
-cd NeoWarp
-npm install              # Install dependencies (runs patch-package automatically)
-npm run fetch            # Download asset libraries, the packager and extension resources
-npm run webpack:compile  # Compile the renderer (use webpack:watch during development)
-npm run electron:start   # Start the editor
-npm run electron:build   # Package installers
+# 1. Install dependencies (postinstall runs patch-package automatically)
+npm install
+
+# 2. Fetch runtime assets (library files, packager, extension distribution files)
+npm run fetch
+
+# 3. Compile the renderer (use npm run webpack:watch for incremental dev builds)
+npm run webpack:compile
+
+# 4. Start the app
+npm run electron:start
 ```
 
-> Node.js and npm are required. `docs/screenshots` is a git submodule — if you cloned without `--recursive`, run `git submodule update --init` afterwards.
+### Packaging
 
-AI assistant toolchain scripts:
+```bash
+npm run electron:build                          # package for the current platform
+# or use the release automation scripts, for example:
+node release-automation/build.mjs --windows --x64
+node release-automation/build.mjs --mac --universal
+node release-automation/build.mjs --debian --tarball --appimage --x64
+```
 
-| Command | Description |
+### Development Scripts
+
+| Script | Description |
 | --- | --- |
-| `npm run ai:schema` | Generate the block opcode schema from scratch-blocks and write it into the editor |
-| `npm run ai:prompt` | Build and write the AI system prompt |
-| `npm run ai:check` | Verify the schema and system prompt are up to date |
-| `npm run ai:test` | Run the regression tests for the DSL, block operations, project context, runtime feedback, tool-call ordering, data tools and stream retry |
-
----
+| `npm run fetch` | Download library files, the packager and extension distribution files |
+| `npm run webpack:compile` / `webpack:watch` / `webpack:prod` | Compile the renderer (dev / watch / production) |
+| `npm run electron:start` | Start the app in development mode |
+| `npm run ai:schema` | Generate the block dictionary (`OPCODE_SCHEMA`) from the editor opcode schema |
+| `npm run ai:prompt` | Regenerate and write the AI system prompt |
+| `npm run ai:check` | Verify the block dictionary and system prompt are up to date |
+| `npm run ai:test` | Run tests for DSL round-trip / validation, block deletion, AI operations and context, runtime, SOLO JS edits, data tools, stream retry, tool loop, context compaction, undo journal and SOLO stage stream |
+| `npm run electron:package:dir` | Build an unpacked app directory only |
+| `npm run electron:build` | Build installers for the current platform with electron-builder |
 
 ## Project Structure
 
 ```
-├── src-main/              # Electron main process: windows, protocols, collaboration / handoff servers, phone sync, AI model configs
-│   └── windows/           # 20+ window types (editor, home, SOLO, AI assistant, collaboration, extension editor…)
-├── src-preload/           # contextBridge preload scripts for each window
-├── src-renderer/          # Pages for each window (HTML / CSS / JS)
-├── src-renderer-webpack/  # Embedded scratch-gui editor source (incl. the AI tool executor desktop-hoc.jsx)
-├── patches/               # patch-package patches (scratch-gui / scratch-vm / scratch-blocks / scratch-paint)
-├── Expands/               # NeoWarp local extension library (served via nw-expands://)
-├── scripts/               # Build, asset download and AI DSL toolchain scripts
-├── docs/                  # Website, privacy policy, mobile handoff protocol and other docs
-└── release-automation/    # Multi-platform packaging and release automation
+├─ src-main/                   # Electron main process
+│  ├─ index.js                 # Entry point: opens only the SOLO window
+│  ├─ windows/solo.js          # SOLO window: project mounting, saving, stage relay, JS writes/undo
+│  ├─ windows/ai-assistant.js  # AI chat window base: tool calls, model config, phone sync
+│  ├─ windows/solo-stage.js    # Detached stage window
+│  ├─ phone-sync.js            # Phone remote: LAN QR pairing, cookie auth, SSE and command channel
+│  ├─ ai-model-configs.js      # Unified model config store (tw_config.json)
+│  ├─ neowarp-expands.js       # Expands local extension directories and nw-expands:// resolution
+│  └─ ...                      # Protocols, settings, migration, permissions, input handling, etc.
+├─ src-preload/                # Per-window preload bridges (solo.js is the SOLO preload)
+├─ src-renderer/
+│  ├─ ai-assistant/            # SOLO workspace page ai-assistant.html (shared with phone remote)
+│  └─ solo-stage/              # Detached stage window page
+├─ src-renderer-webpack/       # Hidden editor (customized scratch-gui) source
+├─ scripts/                    # Asset fetching, AI protocol generation and test scripts
+├─ patches/                    # patch-package patches (scratch-gui / scratch-vm, etc.)
+├─ release-automation/         # Release build automation scripts
+├─ .github/workflows/          # CI: manual builds and release workflows
+├─ build/                      # Packaging icons, installer resources and signing entitlements
+├─ linux-files/                # Linux desktop / metainfo / mime files
+├─ art/                        # Application icon sources
+├─ Expands/                    # Sample local extension directory
+└─ dist-*                      # Generated artifacts (not tracked in version control)
 ```
 
----
+> `dist/`, `dist-renderer-webpack/`, `dist-library-files/`, `dist-extensions/` and `node_modules/` are generated artifacts and are not tracked.
 
-## Acknowledgments
+## Security and Privacy
 
-- [TurboWarp / desktop](https://github.com/TurboWarp/desktop) — provides most of the base capabilities of this project
-- [TurboWarp / scratch-gui](https://github.com/TurboWarp/scratch-gui) — the editor interface
-- [TurboWarp / extensions](https://github.com/TurboWarp/extensions) — the extension ecosystem
-- [Scratch Team](https://scratch.mit.edu) — created Scratch
-- [Electron](https://www.electronjs.org/) / [React](https://react.dev/) / [Webpack](https://webpack.js.org/) / [Monaco Editor](https://microsoft.github.io/monaco-editor/) and other open source projects
+- AI API keys and all configuration stay on your machine in `tw_config.json` and the app data directory; nothing is uploaded. The repository contains no API keys.
+- Model requests are proxied by the main process and only sent to the configured service endpoint.
+- Phone remote listens on the LAN only and verifies source IPs. Pairing codes are short-lived and the session cookie is never exposed to page scripts. Traffic is not TLS-encrypted; use it only on trusted LANs and close connections when not needed.
+- The "free model relay" service has been discontinued; configure your own model provider.
 
----
+## Acknowledgements
+
+This project builds on and heavily uses the following open-source projects:
+
+- [TurboWarp](https://github.com/TurboWarp) (Desktop architecture, scratch-gui, extensions)
+- [Scratch](https://github.com/scratchfoundation) (scratch-vm, scratch-blocks, etc.)
+- [Electron](https://github.com/electron/electron), [electron-builder](https://github.com/electron-userland/electron-builder)
+- [Monaco Editor](https://github.com/microsoft/monaco-editor), [pdf.js](https://github.com/mozilla/pdf.js)
+
+Thanks to the Scratch and TurboWarp communities.
+
+## Contributing
+
+Issues and pull requests are welcome. For changes to the AI protocol (block dictionary, system prompt), run `npm run ai:check` and `npm run ai:test`. For features that involve inter-process communication, update `src-main`, `src-preload` and `src-renderer` together.
 
 ## License
 
-This project is released under the **GNU General Public License v3.0** — see the [LICENSE](./LICENSE) file for details.
-
----
-
-## Contact
-
-- Author: Shiyuan
-- GitHub: [NeoWarpEditor/NeoWarp](https://github.com/NeoWarpEditor/NeoWarp)
-- Website: [np.sy1.top](https://np.sy1.top)
-- QQ Group: **517453896**
-
-> If you find a bug or have a feature suggestion, feel free to open an Issue or Pull Request, or join the QQ group to talk to the author directly.
+Released under the **GPL-3.0** license. See [LICENSE](LICENSE).
+Projects built on TurboWarp and scratch-gui (GPL-licensed) must continue to be distributed under the GPL.
