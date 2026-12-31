@@ -23,7 +23,7 @@
     "@turbowarp/scaffolding": "^0.4.0",
     "html2canvas": "^1.4.1",
     "qrcode-generator": "^1.4.4",
-    "semver": "^7.7.3"
+    "semver": "^7.8.6"
   },
   "devDependencies": {
     "@babel/core": "^7.28.4",
